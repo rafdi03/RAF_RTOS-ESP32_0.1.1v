@@ -12,5 +12,7 @@
 
 #include "raf_com_types.h"
 #include "raf_com_event.h"
+#include "raf_com_wifi.h"
+#include "raf_com_netmgr.h"
 
 #endif /* RAF_COM_H_ */

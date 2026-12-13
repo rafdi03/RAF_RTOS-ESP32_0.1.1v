@@ -532,3 +532,99 @@ Bukan dari project: CMake memilih git scoop minimal
 
 
 
+
+---
+
+# Bagian V - Fase 2b (WiFi) + Fase 2c (NetMgr), 13 Des 2026
+
+## 26. Yang ditambahkan
+
+| File | Isi |
+|---|---|
+| `include/raf_com_wifi.h` + `src/raf_com_wifi.c` | NVS, `esp_netif`, event loop default, driver WiFi STA, dan handler event yang HANYA publish |
+| `include/raf_com_netmgr.h` + `src/raf_com_netmgr.c` | task state machine `IDLE -> CONNECTING -> ONLINE/BACKOFF`, backoff 2-60 s, satu-satunya pemanggil `esp_wifi_connect()` |
+| `raf_com_types.h` | event `RAF_EV_WIFI_STARTED`, field `wifi.enabled` |
+| `raf_com.c` | init memanggil wifi+netmgr init; start memanggil wifi+netmgr start; stop melepas semuanya berurutan |
+| `CMakeLists.txt` | dua source baru + `esp_netif` di `PRIV_REQUIRES` |
+| `app_config.h` | `APP_ENABLE_WIFI` (1 = normal, 0 = QEMU/tanpa RF) |
+| `main.c` | mengisi `wifi.enabled` dari `APP_ENABLE_WIFI` |
+
+## 27. Pembagian tugas (yang membuat desain ini aman)
+
+| File | Boleh | Dilarang |
+|---|---|---|
+| `raf_com_wifi.c` | publish `WIFI_STARTED/UP/DOWN`, baca status | memanggil `esp_wifi_connect()`, menghitung retry, I/O lain |
+| `raf_com_netmgr.c` | memanggil `esp_wifi_connect()`, atur backoff, publish `NET_UP/DOWN` | parsing, MQTT, LCD |
+| subscriber event bus | `xEventGroupSetBits`, set flag, counter | `vTaskDelay`, log berat, I/O (B1/E3) |
+
+Konsekuensi yang bisa diperiksa dengan grep: `esp_wifi_connect` hanya muncul
+di `raf_com_netmgr.c`. Kalau nanti ada yang menambahkannya di handler, jumlah
+retry akan kembali tidak terkendali.
+
+## 28. Empat penyesuaian dari rencana awal (disengaja)
+
+1. **Signature subscriber.** Rencana memakai
+   `void(*)(uint32_t, uint32_t, void*)`. Event bus yang sudah ada memakai
+   `void(*)(const raf_com_event_msg_t *, void *)`. Yang dipakai adalah yang
+   sudah ada - tidak ada breaking change untuk Fase 2a.
+2. **Subscribe di init, task di start.** `raf_com_event_subscribe()` menolak
+   pendaftaran setelah bus berjalan. Karena itu netmgr mendaftar di
+   `raf_com_init()` (`raf_com_netmgr_init`) dan baru membuat task di
+   `raf_com_start()` (`raf_com_netmgr_start`).
+3. **Connect pertama milik netmgr.** Rencana 2b memanggil `esp_wifi_connect()`
+   dari handler `STA_START`. Itu bertentangan dengan 2c. Solusi: handler
+   mem-publish `RAF_EV_WIFI_STARTED`, netmgr yang memanggil connect, sehingga
+   hanya ada satu pemilik reconnect.
+4. **`retry_max` bukan penghenti.** Setelah `retry_max` terlampaui, perangkat
+   TETAP mencoba tiap 60 s (sekali peringatan di log). Kalau berhenti total,
+   perangkat tidak akan pernah pulih setelah router mati lama - bertentangan
+   dengan skenario soak test.
+
+## 29. Perilaku yang perlu diketahui saat uji hardware
+
+- Backoff: 2 s, 4, 8, 16, 32, 60, 60, ... (basis dari `APP_WIFI_RETRY_DELAY_MS`).
+- `retry_count` di-reset ke 0 setiap `NET_UP`; `last_reason` sengaja
+  dipertahankan untuk diagnosa "kenapa tadi putus".
+- `connect timeout` 15 s: bila driver belum memberi `GOT_IP` maupun
+  `STA_DISCONNECTED`, netmgr masuk backoff.
+- WiFi disimpan di RAM (`WIFI_STORAGE_RAM`): reconnect tidak menulis NVS.
+- `esp_wifi_start()` gagal -> `raf_com_start()` mengembalikan error, state
+  tetap `INITIALIZED` (boleh dicoba lagi), bukan `ERROR`.
+
+## 30. Verifikasi
+
+**Build (APP_ENABLE_WIFI 1):**
+
+- `idf.py build` ESP-IDF v6.0 -> **0 warning, 0 error**
+- `raf-framework.bin` = `0xBCE00` (773.632 byte), sisa partisi 26%
+- `idf.py size`:
+
+| Tipe | Terpakai | Sisa | Total |
+|---|---|---|---|
+| DRAM | 45.463 B (25,15%) | 135.273 B | 180.736 B |
+| IRAM | 89.911 B (68,6%) | 41.161 B | 131.072 B |
+| Flash code | 554.010 B | - | - |
+| Flash data | 111.824 B | - | - |
+
+Lonjakan dari 154 KB ke 774 KB berasal dari `wpa_supplicant` + `mbedtls` yang
+sekarang benar-benar dipakai. Sisa 26% masih cukup untuk MQTT + health, tetapi
+**OTA dua slot tidak mungkin** di partisi aplikasi 1 MB.
+
+**QEMU:**
+
+- `APP_ENABLE_WIFI 0`: boot bersih, 0 error, 0 reset.
+  `RAF_COM: start OK - state RUNNING (event bus)`.
+- `APP_ENABLE_WIFI 1`: emulator berhenti di
+  `assert failed: esp_phy_enable phy_init.c:333`. Ini batas QEMU (PHY tidak
+  diemulasikan), bukan bug framework. Karena itu jalur WiFi hanya bisa
+  dibuktikan di board.
+
+**Belum terbukti (butuh board):** H13-H18 di `docs/FASE1_KENDALA.md` -
+dapat IP, cabut/pasang router, salah password, stack netmgr, dan tidak ada
+spam connect.
+
+## 31. Langkah berikutnya
+
+Fase 3a MQTT wrapper, lalu 3b buffer, 3c command, 3d health. Sebelum 3a,
+verifikasi broker dari laptop (EMQX publik) dan ganti `APP_DEVICE_ID` dengan
+suffix unik.

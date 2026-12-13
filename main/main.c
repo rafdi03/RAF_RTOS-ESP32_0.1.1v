@@ -38,6 +38,7 @@ static const raf_com_cfg_t s_com_cfg = {
     .device_model = APP_DEVICE_MODEL,
     .fw_version   = APP_FW_VERSION,
     .wifi = {
+        .enabled        = APP_ENABLE_WIFI,
         .ssid           = APP_WIFI_SSID,
         .password       = APP_WIFI_PASSWORD,
         .retry_max      = APP_WIFI_RETRY_MAX,

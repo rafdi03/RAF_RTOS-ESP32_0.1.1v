@@ -43,7 +43,7 @@ raf_init()  ->  raf_app_register_modules()  ->  raf_start()
 │   ├── raf_core/           # scheduler + konfigurasi (JANTUNG framework)
 │   ├── raf_app/            # registry modul aplikasi
 │   ├── raf_utils/          # ring buffer, CRC, Kalman
-│   └── raf_com/            # komunikasi — Fase 2a: config + event bus
+│   └── raf_com/            # komunikasi — Fase 2c: event bus + WiFi + netmgr
 ├── legacy/
 │   └── raf_com_legacy/     # kode raf_com lama, TIDAK dibuild (referensi saja)
 ├── examples/
@@ -78,6 +78,12 @@ git: 'submodule' is not a git command
 Pesan itu tidak menggagalkan build, tapi bisa dihilangkan permanen dengan
 `.\build.ps1` (atau `setx IDF_SKIP_CHECK_SUBMODULES 1` sekali, lalu buka
 terminal baru). Build incremental dengan `idf.py build` biasa tetap bersih.
+
+### QEMU (opsional)
+
+QEMU tidak mengemulasikan PHY WiFi: `esp_wifi_start()` akan berhenti di
+`assert failed: esp_phy_enable`. Untuk uji boot di emulator, set
+`APP_ENABLE_WIFI 0` di `app_config.h`, lalu kembalikan ke `1` sebelum flash.
 
 ### Aturan file sumber (penting)
 
@@ -233,7 +239,7 @@ Utils (`raf_utils`): lihat `components/raf_utils/include/raf_ringbuf.h` dan
 | `raf_core` | Siap (scheduler, statistik, WDT, stop/restart) |
 | `raf_app` | Siap (registry modul generik) |
 | `raf_utils` | Siap (ring buffer, CRC, Kalman) |
-| `raf_com` | **Fase 2a** — config + event bus (queue 64, subscriber ≤100 µs, ring buffer 256 event) aktif. WiFi/MQTT menyusul. Kode lama di `legacy/raf_com_legacy` (tidak dibuild). |
+| `raf_com` | **Fase 2c** — config, event bus, WiFi STA, netmgr (backoff 2-60 s) aktif. MQTT menyusul. Kode lama di `legacy/raf_com_legacy` (tidak dibuild). |
 
 ## Catatan OTA
 

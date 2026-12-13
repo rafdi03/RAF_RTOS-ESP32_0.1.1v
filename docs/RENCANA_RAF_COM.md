@@ -1,12 +1,17 @@
 # Rencana Restrukturisasi `raf_com`
 
-Status: **Fase 1 selesai, Fase 2a (event bus) selesai (13 Des 2026)** — component
-baru sudah dibuild, config tunggal sudah ada, `raf_com_init()` + `raf_com_start()`
-berfungsi, event bus non-blocking aktif (queue 64, subscriber 16, recent 256).
+Status: **Fase 1 selesai, Fase 2a (event bus), 2b (WiFi), 2c (netmgr) selesai
+(13 Des 2026)** — component baru sudah dibuild, config tunggal sudah ada,
+`raf_com_init()` + `raf_com_start()` berfungsi, event bus non-blocking aktif
+(queue 64, subscriber 16, recent 256), WiFi STA hanya mem-publish event, dan
+netmgr memegang seluruh logika reconnect dengan backoff 2-60 detik.
 Kode lama dipindah ke `legacy/raf_com_legacy/` (tidak dibuild) dan hanya sebagai
-referensi. Berikutnya: Fase 2b (WiFi) dan 2c (netmgr).
+referensi. Berikutnya: Fase 3 (MQTT, buffer, command, health).
 
-Bagian di bawah adalah rencana lengkap yang masih berlaku untuk Fase 2b-6.
+Catatan: jalur WiFi/netmgr belum diuji di hardware (QEMU tidak punya PHY WiFi).
+Checklist H13-H18 ada di `docs/FASE1_KENDALA.md`.
+
+Bagian di bawah adalah rencana lengkap yang masih berlaku untuk Fase 3-6.
 
 ---
 

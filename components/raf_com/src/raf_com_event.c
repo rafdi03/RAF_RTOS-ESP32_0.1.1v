@@ -437,6 +437,7 @@ bool raf_com_event_is_running(void)
 const char *raf_com_event_name(raf_com_event_t type)
 {
     switch (type) {
+    case RAF_EV_WIFI_STARTED:       return "WIFI_STARTED";
     case RAF_EV_WIFI_UP:            return "WIFI_UP";
     case RAF_EV_WIFI_DOWN:          return "WIFI_DOWN";
     case RAF_EV_NET_UP:             return "NET_UP";

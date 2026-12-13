@@ -3,7 +3,7 @@
 Dokumen ini mencatat **secara eksplisit** apa yang sudah terbukti dan apa yang
 belum, supaya saat board datang tinggal eksekusi checklist — bukan mengingat-ingat.
 
-Terakhir diperbarui: 13 Des 2026 (setelah Fase 2a — event bus).
+Terakhir diperbarui: 13 Des 2026 (setelah Fase 2b WiFi + 2c NetMgr).
 
 ---
 
@@ -13,10 +13,13 @@ Terakhir diperbarui: 13 Des 2026 (setelah Fase 2a — event bus).
 |---|---|
 | Configure + build ESP-IDF v6.0, target `esp32` | `idf.py build` sukses, **0 warning, 0 error** |
 | `raf_com.c` + `raf_com_event.c` ikut dikompilasi & dilink | tidak ada undefined reference |
+| `raf_com_wifi.c` + `raf_com_netmgr.c` ikut dikompilasi & dilink | build sukses, 0 warning |
 | Jalur selftest (`APP_ENABLE_*_SELFTEST 1`) ikut dikompilasi | build sukses, 0 warning |
 | Config invalid tidak merusak state | kode: validasi gagal → state tetap `UNINITIALIZED` |
 | Kontrak state (publish sebelum RUNNING → `INVALID_STATE`) | kode + selftest init |
-| Ukuran binary & sisa partisi | `idf.py size` (lihat laporan Fase 2a) |
+| Boot QEMU dengan `APP_ENABLE_WIFI 0` | `RAF_COM: start OK - state RUNNING (event bus)`, 0 error, 0 reset |
+| Bagi tugas WiFi vs netmgr | `esp_wifi_connect()` hanya ada di `raf_com_netmgr.c` (bisa di-grep) |
+| Ukuran binary & sisa partisi | `idf.py size` (lihat laporan Fase 2b/2c) |
 
 ## 2. BELUM terbukti — butuh board
 
@@ -34,13 +37,17 @@ Terakhir diperbarui: 13 Des 2026 (setelah Fase 2a — event bus).
 | H10 | `stack_high_water` tiap task > 30% | `raf_print_stats()` setelah 10 menit |
 | H11 | `raf_com_stop()` lalu `raf_stop()` tidak deadlock | panggil manual dari konsol/test (Fase 5) |
 | H12 | Heap tidak turun selama 24 jam | soak test (Fase 5) |
+| H13 | WiFi dapat IP di jaringan nyata | log `RAF_WIFI: got IP 192.168.x.x` < 15 detik |
+| H14 | Cabut router: `WIFI_DOWN` + backoff benar | log `NET_DOWN reason=...`, lalu `connect attempt #1..` dengan jeda 2/4/8/16/32/60 s |
+| H15 | Pasang router: pulih otomatis | log `NET_UP`, `retry_count` kembali 0 |
+| H16 | WiFi salah password: tidak reboot-loop | `WIFI_DOWN reason=15` (4WAY_HANDSHAKE_TIMEOUT), backoff sampai 60 s, device tetap hidup |
+| H17 | Stack netmgr cukup | `uxTaskGetStackHighWaterMark` / `raf_print_stats()` setelah 10 menit |
+| H18 | `esp_wifi_connect()` hanya dipanggil netmgr | review log: tidak ada dua sumber retry, tidak ada spam connect |
 
 ## 3. Belum bisa diuji karena belum ada kode
 
 | Item | Fase |
 |---|---|
-| WiFi connect / reconnect / event `WIFI_DOWN` | 2b |
-| Netmgr retry & backoff | 2c |
 | MQTT connect, LWT, offline buffer flush | 3 |
 | Command dispatcher (relay/reboot) | 3–4 |
 | HTTP `/status`, `/diag/events` | 6 |
@@ -90,6 +97,17 @@ waktu boot (~1,5 detik) dan memicu warning yang disengaja.
 ## 6. Catatan QEMU
 
 - QEMU (`qemu-xtensa` 9.2.2) sudah dipasang di mesin ini; `idf.py qemu` berfungsi.
+- **WiFi tidak bisa dijalankan di QEMU.** Saat `esp_wifi_start()` dieksekusi,
+  emulator berhenti dengan:
+
+  ```
+  assert failed: esp_phy_enable phy_init.c:333
+  (phy_module_has_clock_bits(PHY_INIT_MODEM_CLOCK_REQUIRED_BITS))
+  ```
+
+  Itu batas emulasi PHY, bukan bug framework. Untuk uji boot di QEMU set
+  `APP_ENABLE_WIFI 0` di `app_config.h`; jalur WiFi/netmgr dilewati dan boot
+  bersih. **Kembalikan ke `1` sebelum flash ke board.**
 - Pada boot **dengan selftest**, pernah muncul satu baris
   `task_wdt: esp_task_wdt_reset(707): task not found`. Penyebabnya: framework
   mengubah `idle_core_mask` TWDT menjadi 0 saat reconfigure, dan idle task

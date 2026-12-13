@@ -16,8 +16,10 @@
  *  - raf_com_init()  : UNINITIALIZED -> INITIALIZED. Config tidak valid
  *                      TIDAK mengubah state (tetap UNINITIALIZED), supaya
  *                      pemanggil bisa memperbaiki config lalu coba lagi.
- *  - raf_com_start() : INITIALIZED -> RUNNING. Sejak Fase 2a menyalakan
- *                      event bus (task dispatcher).
+ *  - raf_com_start() : INITIALIZED -> RUNNING. Menyalakan event bus,
+ *                      WiFi driver (Fase 2b), lalu netmgr (Fase 2c).
+ *                      Kegagalan start driver TIDAK mengubah state:
+ *                      tetap INITIALIZED dan boleh dicoba lagi.
  *  - raf_com_stop()  : RUNNING/INITIALIZED -> STOPPED. Terminal di v1.0;
  *                      init setelah STOPPED mengembalikan INVALID_STATE.
  *
@@ -58,7 +60,8 @@ typedef enum {
  * RAF_EV_MAX adalah sentinel internal (stop task), bukan event publik.
  * ============================================================ */
 typedef enum {
-    RAF_EV_WIFI_UP = 0,
+    RAF_EV_WIFI_STARTED = 0,   /* driver STA siap, netmgr boleh connect */
+    RAF_EV_WIFI_UP,
     RAF_EV_WIFI_DOWN,
     RAF_EV_NET_UP,
     RAF_EV_NET_DOWN,
@@ -80,10 +83,11 @@ typedef struct {
     const char *fw_version;
 
     struct {
+        bool        enabled;       /* false = WiFi dimatikan (mis. uji QEMU) */
         const char *ssid;
         const char *password;      /* boleh "" untuk AP terbuka */
-        int         retry_max;
-        int         retry_delay_ms;
+        int         retry_max;     /* peringatan log; perangkat tetap retry */
+        int         retry_delay_ms;/* backoff awal, dilipatgandakan s/d 60 s */
     } wifi;
 
     struct {

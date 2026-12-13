@@ -11,7 +11,9 @@ idf_component_register(
     SRCS
         "src/raf_com.c"
         "src/raf_com_event.c"
+        "src/raf_com_wifi.c"
+        "src/raf_com_netmgr.c"
     INCLUDE_DIRS "include"
     REQUIRES raf_core raf_utils
-    PRIV_REQUIRES esp_wifi esp_event mqtt nvs_flash esp_timer
+    PRIV_REQUIRES esp_wifi esp_event esp_netif mqtt nvs_flash esp_timer
 )

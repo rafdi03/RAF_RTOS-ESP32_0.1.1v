@@ -13,9 +13,9 @@ main
  ├── raf_app    -> raf_core
  └── raf_utils  -> esp_ringbuf, esp_rom_crc, freertos
 
-raf_com (dibuild sejak Fase 1, event bus aktif Fase 2a)
+raf_com (dibuild sejak Fase 1; event bus 2a, WiFi 2b, netmgr 2c)
  ├── raf_core, raf_utils
- ├── esp_wifi, esp_event, esp_netif, nvs_flash   (Fase 2b)
+ ├── esp_wifi, esp_event, esp_netif, nvs_flash
  ├── mqtt, esp_http_client, esp_http_server      (Fase 3/6)
  ├── esp_https_ota, app_update                   (v1.1)
  └── espressif__esp_modem                        (v1.1, GSM)
@@ -239,8 +239,9 @@ float raf_kalman1d_update(raf_kalman1d_t *kf, float measurement);
 
 ## 5. `raf_com` — status
 
-**Aktif dan dibuild** sejak Fase 1, event bus aktif sejak Fase 2a (13 Des 2026).
-Kode lama dipindah ke `legacy/raf_com_legacy/` dan tidak ikut dibuild.
+**Aktif dan dibuild** sejak Fase 1. Event bus Fase 2a, WiFi Fase 2b, netmgr
+Fase 2c (13 Des 2026). Kode lama dipindah ke `legacy/raf_com_legacy/` dan
+tidak ikut dibuild.
 
 Isi saat ini:
 
@@ -250,25 +251,45 @@ components/raf_com/
 ├── include/
 │   ├── raf_com.h                # umbrella
 │   ├── raf_com_types.h          # state/cfg/status + kontrak state
-│   └── raf_com_event.h          # event bus + aturan subscriber B1
+│   ├── raf_com_event.h          # event bus + aturan subscriber B1
+│   ├── raf_com_wifi.h           # WiFi STA (hanya publisher event)
+│   └── raf_com_netmgr.h         # pemilik tunggal state koneksi
 └── src/
     ├── raf_com.c                # lifecycle + validasi + status
-    └── raf_com_event.c          # queue 64, task dispatcher, recent 256
+    ├── raf_com_event.c          # queue 64, task dispatcher, recent 256
+    ├── raf_com_wifi.c           # NVS/netif/event loop/driver WiFi
+    └── raf_com_netmgr.c         # task state machine + backoff
 ```
 
 Yang sudah berfungsi:
 
-- `raf_com_init(&cfg)` — validasi, simpan config, siapkan event bus, state
-  `INITIALIZED`. Config invalid → `INVALID_ARG`, state tetap `UNINITIALIZED`.
-- `raf_com_start()` — state `RUNNING`, menyalakan task dispatcher event bus.
-- `raf_com_stop()` — `STOPPED` (terminal), independen dari `raf_stop()`.
-- `raf_com_get_state()` / `raf_com_get_status()` — snapshot aman.
-- `raf_com_get_config()` — `const` pointer; `raf_com_get_config_copy()` untuk salinan.
-- `raf_com_event_publish()` / `_isr()` — non-blocking, hanya saat `RUNNING`.
+- `raf_com_init(&cfg)` — validasi, simpan config, event bus, driver WiFi
+  (belum connect), dan subscriber netmgr. Config invalid → `INVALID_ARG`,
+  state tetap `UNINITIALIZED`.
+- `raf_com_start()` — event bus → WiFi `esp_wifi_start()` → netmgr.
+  Kegagalan driver tidak mengubah state (tetap `INITIALIZED`, boleh retry).
+- `raf_com_stop()` — netmgr → WiFi → event bus → lepas resource; `STOPPED`
+  (terminal), independen dari `raf_stop()`.
+- `raf_com_get_state()` / `raf_com_get_status()` — snapshot aman;
+  `wifi_connected` diisi dari status driver.
+- `raf_com_get_config()` — `const` pointer; `raf_com_get_config_copy()`.
+- `raf_com_event_publish()` / `_isr()` — non-blocking, hanya saat bus RUNNING.
 - `raf_com_event_subscribe()` — hanya sebelum `raf_com_start()`.
 - `raf_com_event_recent()` / `_dump_recent()` / `_get_stats()` — diagnosa.
+- `raf_com_wifi_get_status()` — `connected`, `rssi`, jumlah connect/disconnect,
+  reason terakhir.
+- `raf_com_netmgr_is_online()` / `raf_com_netmgr_get_status()` — state
+  `IDLE/CONNECTING/ONLINE/BACKOFF`, retry, backoff.
 
-Kontrak penting: **semua publish/subscribe wajib gagal dengan
+Pembagian tugas yang mengikat:
+
+| Modul | Boleh | Tidak boleh |
+|---|---|---|
+| `raf_com_wifi.c` | publish `WIFI_STARTED/UP/DOWN`, baca status | memanggil `esp_wifi_connect()`, menghitung retry |
+| `raf_com_netmgr.c` | memanggil `esp_wifi_connect()`, atur backoff, publish `NET_UP/DOWN` | I/O jaringan lain, parsing |
+| subscriber event bus | set bit / kirim queue timeout 0 | blocking, log berat, I/O |
+
+Kontrak penting: **semua publish/subscribe gagal dengan
 `ESP_ERR_INVALID_STATE` bila state bukan `RUNNING`.** Aturan subscriber
 (non-blocking, < 100 µs) ada di `raf_com_event.h` dan `docs/RTOS_RULES.md` (E1-E7).
 
@@ -276,10 +297,11 @@ Yang belum (sesuai fase):
 
 | Fase | Isi |
 |---|---|
-| 2b | WiFi STA (handler hanya publish event) |
-| 2c | netmgr (pemilik tunggal state koneksi, retry/backoff) |
 | 3 | MQTT, offline buffer, command dispatcher, health |
 | 6 | HTTP diagnostic |
+
+Catatan QEMU: emulator tidak punya PHY WiFi, jadi set `APP_ENABLE_WIFI 0`
+saat `idf.py qemu`. Flash ke board: kembalikan ke `1`.
 
 Rencana lengkap: `docs/RENCANA_RAF_COM.md`.
 Aturan RTOS yang mengikat: `docs/RTOS_RULES.md`.
@@ -290,11 +312,11 @@ Yang belum diuji di hardware: `docs/FASE1_KENDALA.md`.
 ## 6. Alur Boot Contoh (`main/main.c`)
 
 ```c
-ESP_ERROR_CHECK(raf_com_init(&s_com_cfg));         // validasi + siapkan event bus
+ESP_ERROR_CHECK(raf_com_init(&s_com_cfg));         // config + event bus + driver WiFi
 ESP_ERROR_CHECK(raf_init());                       // mutex + WDT
 ESP_ERROR_CHECK(raf_app_register_modules(...));    // init modul + daftar task
 ESP_ERROR_CHECK(raf_start());                      // buat task FreeRTOS
-ESP_ERROR_CHECK(raf_com_start());                  // event bus RUNNING
+ESP_ERROR_CHECK(raf_com_start());                  // event bus + WiFi + netmgr
 ```
 
 Demo di `main.c` memakai tiga modul:
