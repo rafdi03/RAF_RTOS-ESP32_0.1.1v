@@ -628,3 +628,93 @@ spam connect.
 Fase 3a MQTT wrapper, lalu 3b buffer, 3c command, 3d health. Sebelum 3a,
 verifikasi broker dari laptop (EMQX publik) dan ganti `APP_DEVICE_ID` dengan
 suffix unik.
+
+---
+
+# Bagian VI - Fase 3b (offline buffer) + Fase 3c (command dispatcher), 13 Des 2026
+
+## 26. Yang ditambahkan
+
+| File | Isi |
+|---|---|
+| `include/raf_com_buffer.h` + `src/raf_com_buffer.c` | queue entri tetap (topic max 64 B, data max 191 B), overflow buang item tertua, TTL, sink terpisah, task `raf_buf` (prio 3, stack 3072, polling 500 ms) |
+| `include/raf_com_cmd.h` + `src/raf_com_cmd.c` | tabel handler (max 8, exact match per topik), queue perintah (depth dari config, max 32), task `raf_cmd` (prio 4, stack 4096), subscribe ulang saat `RAF_EV_MQTT_CONNECTED` |
+| `raf_com.c` | init memanggil buffer_init + cmd_init; start memanggil buffer_start + cmd_start; stop memanggil cmd_stop + buffer_stop sebelum event stop |
+| `raf_com.h` | include header buffer + cmd |
+| `main/main.c` | `APP_ENABLE_COM_SELFTEST` selftest (diblokir ke 0 sebelum rilis) |
+| `raf_com_event.c` | perbaikan: pengukuran waktu dilakukan per callback subscriber, bukan seluruh loop; event tanpa subscriber tidak lagi dilaporkan "lambat" |
+
+## 27. Desain yang dipilih (sesuai catatan rencana)
+
+- **Buffer tidak tahu MQTT.** `raf_com_buffer_sink_t` dipanggil dari task
+  flush; sink didaftarkan oleh modul transport (Fase 3a). Buffer bisa dibangun
+  dan diuji sebelum MQTT ada.
+- **Cmd tidak tahu MQTT.** `raf_com_cmd_set_subscribe_fn()` disediakan
+  (3a) untuk modul transport. Cmd hanya mem-push pesan dari handler MQTT
+  ke queue.
+- **Task command dipisah.** Handler aplikasi dipanggil dari task `raf_cmd`,
+  jadi parsing/Aksi relay tidak menahan task MQTT (aturan R1).
+- **Register command** harus terjadi sebelum `raf_com_start()`
+  (kontrak init). Subscribe topik command dilakukan ulang tiap
+  `MQTT_CONNECTED`.
+- **Ukuran entri buffer tetap** (264 B) supaya tidak ada alokasi dinamis
+  per pesan. Kapasitas = `buffer_bytes / 264`, dibatasi maks 64 entri.
+
+## 28. Perilaku
+
+Buffer: item terlalu panjang (topic >= 64 B atau data >= 192 B) ditolak
+(`ESP_ERR_INVALID_SIZE`, `rejected++`, event `RAF_EV_BUFFER_FULL` dengan
+kode 2). Queue penuh -> item tertua dibuang, `dropped_overflow++`, event
+kode 1. Item kedaluwarsa (TTL) dibuang saat flush, event kode 3. Sink gagal
+(transport belum siap/offline) -> item dipertahankan, diproses lagi nanti.
+
+Cmd: topic tanpa handler -> `no_handler++`. Queue penuh -> perintah dibuang
+(`dropped_full++`), tidak diblokir (sengaja untuk v1.0).
+
+## 29. Verifikasi
+
+**Build (produksi, semuanya 0):**
+
+- `idf.py build` -> **0 warning, 0 error**
+- `raf-framework.bin` = `0xBDDF0` (777,712 byte), sisa partisi 26%
+- `idf.py size`: DRAM 46.167 B (25,54%), IRAM 89.911 B (68,6%), Flash code
+  557.126 B, Flash data 112.768 B
+
+**Selftest (`APP_ENABLE_COM_SELFTEST 1`, `APP_ENABLE_WIFI 0`, di QEMU):**
+
+```
+RAF_BUF: init: 15 entri x 264 byte (config 4096 byte), ttl 600000 ms
+RAF_CMD: init: maks 8 handler, data 255 B, queue depth 8
+[com-selftest] kapasitas buffer = 15 entri
+[com-selftest] overflow: dropped=5 count=15/15
+[com-selftest] payload besar -> ESP_ERR_INVALID_SIZE (rejected=1)
+[com-selftest] flush: sent=15 count=0 sink=15
+[com-selftest] cmd: push=ESP_OK hits=1 dispatched=1
+[com-selftest] HASIL: LULUS
+```
+
+Hasil: overflow membuang item tertua (5 item hilang), payload terlalu panjang
+ditolak tanpa memotong, semua 15 item terkirim via sink, command handler
+terpanggil tepat 1 kali.
+
+**Event bus per-callback timing (revisi raf_com_event.c):**
+
+- Sebelum: waktu diukur dari sebelum sampai sesudah seluruh loop, sehingga
+  event TANPA subscriber bisa dilaporkan "lambat" (terlihat 196-274 us di
+  QEMU).
+- Sesudah: tiap callback diukur sendiri; hanya event dengan subscriber
+  yang valid yang bisa menambah `slow_callbacks`. Hasil selftest event bus
+  tetap LULUS (fast_cb=1000, slow_cb=1, slow_callbacks >= 1).
+
+## 30. Perubahan event bus (raf_com_event.c)
+
+`event_task()` kini mengukur `esp_timer_get_time()` sebelum dan sesudah
+setiap `s_subs[i].cb(...)`, menyimpan worst us + slot terlambat. `slow_n`
+hanya dihitung bila `ran > 0`. Ini membuat laporan B1 yang lebih tepat: slot
+yang lambat kini terlihat di kolom `slot=N`.
+
+## 31. Langkah berikutnya
+
+Fase 3a MQTT (sink buffer, subscribe fn command, LWT), lalu 3d health.
+Sebelum 3a, verifikasi broker dari laptop (EMQX publik) dan ganti
+`APP_DEVICE_ID` dengan suffix unik.

@@ -20,7 +20,7 @@
 #include "app_config.h"
 #include "esp_log.h"
 
-#if APP_ENABLE_INIT_SELFTEST || APP_ENABLE_EVENT_SELFTEST
+#if APP_ENABLE_INIT_SELFTEST || APP_ENABLE_EVENT_SELFTEST || APP_ENABLE_COM_SELFTEST
 #include <string.h>
 
 #include "freertos/FreeRTOS.h"
@@ -310,6 +310,118 @@ static void selftest_run(void)
 }
 #endif
 
+/* ============================================================
+ * SELF-TEST Fase 3b (buffer) + 3c (command)
+ *
+ * Menguji mekanisme tanpa MQTT:
+ *   - overflow membuang item tertua
+ *   - payload terlalu panjang ditolak
+ *   - flush memanggil sink sampai queue kosong
+ *   - command masuk queue lalu handler dipanggil dari task raf_cmd
+ * ============================================================ */
+#if APP_ENABLE_COM_SELFTEST
+static volatile uint32_t s_com_cmd_hits  = 0;
+static volatile uint32_t s_com_sink_hits = 0;
+
+static void com_selftest_cmd_cb(const char *topic, const char *data,
+                                size_t len, void *arg)
+{
+    (void)topic;
+    (void)data;
+    (void)len;
+    (void)arg;
+    s_com_cmd_hits++;
+}
+
+static esp_err_t com_selftest_sink(const char *topic, const char *data,
+                                   int len, int qos, void *ctx)
+{
+    (void)topic;
+    (void)data;
+    (void)len;
+    (void)qos;
+    (void)ctx;
+    s_com_sink_hits++;
+    return ESP_OK;
+}
+
+static void com_selftest_task(void *arg)
+{
+    (void)arg;
+    vTaskDelay(pdMS_TO_TICKS(300));
+
+    const size_t cap = raf_com_buffer_capacity();
+    ESP_LOGI(TAG, "[com-selftest] kapasitas buffer = %u entri",
+             (unsigned)cap);
+
+    /* 1. Overflow: isi melebihi kapasitas. */
+    for (uint32_t i = 0; i < (uint32_t)cap + 5; i++) {
+        (void)raf_com_buffer_push("device/test/buf", "{\"n\":1}", 1);
+    }
+
+    raf_com_buffer_stats_t st = raf_com_buffer_get_stats();
+    const bool overflow_ok = (st.dropped_overflow >= 5) &&
+                             (st.count == (uint32_t)cap);
+    ESP_LOGI(TAG, "[com-selftest] overflow: dropped=%lu count=%lu/%u",
+             (unsigned long)st.dropped_overflow, (unsigned long)st.count,
+             (unsigned)cap);
+
+    /* 2. Payload terlalu panjang harus ditolak, bukan dipotong diam-diam. */
+    char big[RAF_COM_BUF_DATA_MAX + 8];
+    memset(big, 'x', sizeof(big) - 1);
+    big[sizeof(big) - 1] = '\0';
+
+    const esp_err_t big_err = raf_com_buffer_push("device/test/buf", big, 1);
+    st = raf_com_buffer_get_stats();
+
+    const bool reject_ok = (big_err == ESP_ERR_INVALID_SIZE) &&
+                           (st.rejected == 1);
+    ESP_LOGI(TAG, "[com-selftest] payload besar -> %s (rejected=%lu)",
+             esp_err_to_name(big_err), (unsigned long)st.rejected);
+
+    /* 3. Flush: pasang sink, semua item harus terkirim. */
+    ESP_ERROR_CHECK(raf_com_buffer_set_sink(com_selftest_sink, NULL));
+    raf_com_buffer_kick_flush();
+
+    for (int i = 0; i < 60 && raf_com_buffer_count() > 0; i++) {
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+
+    st = raf_com_buffer_get_stats();
+    const bool flush_ok = (st.sent == (uint32_t)cap) &&
+                          (st.count == 0) &&
+                          (s_com_sink_hits == (uint32_t)cap);
+    ESP_LOGI(TAG, "[com-selftest] flush: sent=%lu count=%lu sink=%lu",
+             (unsigned long)st.sent, (unsigned long)st.count,
+             (unsigned long)s_com_sink_hits);
+
+    /* 4. Command: masuk queue, handler dipanggil task raf_cmd. */
+    const char *cmd_topic = "device/test/cmd";
+    const char *cmd_data  = "{\"on\":true}";
+
+    const esp_err_t push_err =
+        raf_com_cmd_queue_push(cmd_topic, (int)strlen(cmd_topic),
+                               cmd_data, (int)strlen(cmd_data));
+
+    for (int i = 0; i < 40 && s_com_cmd_hits == 0; i++) {
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+
+    raf_com_cmd_stats_t cst = raf_com_cmd_get_stats();
+    const bool cmd_ok = (push_err == ESP_OK) &&
+                        (s_com_cmd_hits == 1) &&
+                        (cst.dispatched == 1);
+    ESP_LOGI(TAG, "[com-selftest] cmd: push=%s hits=%lu dispatched=%lu",
+             esp_err_to_name(push_err), (unsigned long)s_com_cmd_hits,
+             (unsigned long)cst.dispatched);
+
+    const bool ok = overflow_ok && reject_ok && flush_ok && cmd_ok;
+    ESP_LOGI(TAG, "[com-selftest] HASIL: %s", ok ? "LULUS" : "GAGAL");
+
+    vTaskDelete(NULL);
+}
+#endif
+
 void app_main(void)
 {
     ESP_LOGI(TAG, "RAF Framework boot");
@@ -326,6 +438,12 @@ void app_main(void)
     selftest_subscribe();         /* subscribe hanya sebelum start */
 #endif
 
+#if APP_ENABLE_COM_SELFTEST
+    /* Handler harus didaftarkan sebelum raf_com_start(). */
+    ESP_ERROR_CHECK(raf_com_cmd_register("device/test/cmd",
+                                         com_selftest_cmd_cb, NULL));
+#endif
+
     ESP_ERROR_CHECK(raf_init());
 
     ESP_ERROR_CHECK(raf_app_register_modules(
@@ -339,6 +457,13 @@ void app_main(void)
 
 #if APP_ENABLE_EVENT_SELFTEST
     selftest_run();
+#endif
+
+#if APP_ENABLE_COM_SELFTEST
+    if (xTaskCreate(com_selftest_task, "raf_com_test", 4096, NULL, 1,
+                    NULL) != pdPASS) {
+        ESP_LOGE(TAG, "[com-selftest] gagal membuat task");
+    }
 #endif
 
     ESP_LOGI(TAG, "RAF running - %u task aktif",

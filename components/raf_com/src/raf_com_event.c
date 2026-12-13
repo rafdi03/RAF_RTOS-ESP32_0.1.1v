@@ -92,21 +92,34 @@ static void event_task(void *arg)
             break;
         }
 
-        const int64_t t0 = esp_timer_get_time();
+        /* Ukur per callback, bukan seluruh loop: event tanpa subscriber
+         * tidak boleh dilaporkan "lambat" hanya karena overhead scheduler
+         * (terlihat di QEMU: 196 us untuk event tanpa subscriber). */
+        uint32_t ran      = 0;
+        uint32_t worst_us = 0;
+        int      worst_i  = -1;
 
         for (size_t i = 0; i < RAF_COM_EVENT_MAX_SUBSCRIBERS; i++) {
             if (!s_subs[i].used || s_subs[i].type != msg.type) {
                 continue;
             }
-            s_subs[i].cb(&msg, s_subs[i].ctx);
-        }
 
-        const uint32_t dur_us = (uint32_t)(esp_timer_get_time() - t0);
+            const int64_t t0 = esp_timer_get_time();
+            s_subs[i].cb(&msg, s_subs[i].ctx);
+            const uint32_t dur_us =
+                (uint32_t)(esp_timer_get_time() - t0);
+
+            ran++;
+            if (dur_us > worst_us) {
+                worst_us = dur_us;
+                worst_i  = (int)i;
+            }
+        }
 
         uint32_t slow_n = 0;
         portENTER_CRITICAL(&s_mux);
         s_stats.dispatched++;
-        if (dur_us > RAF_COM_EVENT_SLOW_CB_US) {
+        if (ran > 0 && worst_us > RAF_COM_EVENT_SLOW_CB_US) {
             s_stats.slow_callbacks++;
             slow_n = s_stats.slow_callbacks;
         }
@@ -116,10 +129,11 @@ static void event_task(void *arg)
         if (slow_n != 0 && (slow_n <= 5 || (slow_n % 100) == 0)) {
             ESP_LOGW(TAG,
                      "subscriber lambat: %lu us (batas %d us), event=%s, "
-                     "total=%lu - callback WAJIB < batas (B1)",
-                     (unsigned long)dur_us,
+                     "slot=%d, total=%lu - callback WAJIB < batas (B1)",
+                     (unsigned long)worst_us,
                      (int)RAF_COM_EVENT_SLOW_CB_US,
                      raf_com_event_name(msg.type),
+                     worst_i,
                      (unsigned long)slow_n);
         }
     }

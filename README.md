@@ -43,7 +43,7 @@ raf_init()  ->  raf_app_register_modules()  ->  raf_start()
 │   ├── raf_core/           # scheduler + konfigurasi (JANTUNG framework)
 │   ├── raf_app/            # registry modul aplikasi
 │   ├── raf_utils/          # ring buffer, CRC, Kalman
-│   └── raf_com/            # komunikasi — Fase 2c: event bus + WiFi + netmgr
+│   └── raf_com/            # komunikasi — Fase 3b/3c: event bus + WiFi + netmgr + buffer + cmd
 ├── legacy/
 │   └── raf_com_legacy/     # kode raf_com lama, TIDAK dibuild (referensi saja)
 ├── examples/
@@ -239,7 +239,7 @@ Utils (`raf_utils`): lihat `components/raf_utils/include/raf_ringbuf.h` dan
 | `raf_core` | Siap (scheduler, statistik, WDT, stop/restart) |
 | `raf_app` | Siap (registry modul generik) |
 | `raf_utils` | Siap (ring buffer, CRC, Kalman) |
-| `raf_com` | **Fase 2c** — config, event bus, WiFi STA, netmgr (backoff 2-60 s) aktif. MQTT menyusul. Kode lama di `legacy/raf_com_legacy` (tidak dibuild). |
+| `raf_com` | **Fase 3c** — config, event bus, WiFi STA, netmgr (backoff 2-60 s), offline buffer (3b), command dispatcher (3c) aktif. MQTT (3a) dan health (3d) menyusul. Kode lama di `legacy/raf_com_legacy` (tidak dibuilt). |
 
 ## Catatan OTA
 

@@ -3,7 +3,7 @@
 Dokumen ini mencatat **secara eksplisit** apa yang sudah terbukti dan apa yang
 belum, supaya saat board datang tinggal eksekusi checklist — bukan mengingat-ingat.
 
-Terakhir diperbarui: 13 Des 2026 (setelah Fase 2b WiFi + 2c NetMgr).
+Terakhir diperbarui: 13 Des 2026 (setelah Fase 2b WiFi + 2c NetMgr + Fase 3b buffer + 3c cmd).
 
 ---
 
@@ -14,12 +14,14 @@ Terakhir diperbarui: 13 Des 2026 (setelah Fase 2b WiFi + 2c NetMgr).
 | Configure + build ESP-IDF v6.0, target `esp32` | `idf.py build` sukses, **0 warning, 0 error** |
 | `raf_com.c` + `raf_com_event.c` ikut dikompilasi & dilink | tidak ada undefined reference |
 | `raf_com_wifi.c` + `raf_com_netmgr.c` ikut dikompilasi & dilink | build sukses, 0 warning |
+| `raf_com_buffer.c` + `raf_com_cmd.c` ikut dikompilasi & dilink | build sukses, 0 warning |
+| Selftest buffer + command (`APP_ENABLE_COM_SELFTEST 1`) di QEMU | `HASIL: LULUS`: overflow membuang item tertua, payload terlalu panjang ditolak, flush memanggil sink 15/15, command handler terpanggil 1/1 |
+| Ukuran binary & sisa partisi | `idf.py size` (lihat laporan Fase 2b/2c/3b/3c) |
 | Jalur selftest (`APP_ENABLE_*_SELFTEST 1`) ikut dikompilasi | build sukses, 0 warning |
 | Config invalid tidak merusak state | kode: validasi gagal → state tetap `UNINITIALIZED` |
 | Kontrak state (publish sebelum RUNNING → `INVALID_STATE`) | kode + selftest init |
 | Boot QEMU dengan `APP_ENABLE_WIFI 0` | `RAF_COM: start OK - state RUNNING (event bus)`, 0 error, 0 reset |
 | Bagi tugas WiFi vs netmgr | `esp_wifi_connect()` hanya ada di `raf_com_netmgr.c` (bisa di-grep) |
-| Ukuran binary & sisa partisi | `idf.py size` (lihat laporan Fase 2b/2c) |
 
 ## 2. BELUM terbukti — butuh board
 
@@ -43,14 +45,19 @@ Terakhir diperbarui: 13 Des 2026 (setelah Fase 2b WiFi + 2c NetMgr).
 | H16 | WiFi salah password: tidak reboot-loop | `WIFI_DOWN reason=15` (4WAY_HANDSHAKE_TIMEOUT), backoff sampai 60 s, device tetap hidup |
 | H17 | Stack netmgr cukup | `uxTaskGetStackHighWaterMark` / `raf_print_stats()` setelah 10 menit |
 | H18 | `esp_wifi_connect()` hanya dipanggil netmgr | review log: tidak ada dua sumber retry, tidak ada spam connect |
+| H19 | Buffer overflow membuang item tertua (bukan block) | selftest 3b: `dropped_overflow >= 5`, queue tetap 15 entri |
+| H20 | Payload buffer terlalu panjang ditolak | selftest 3b: push data > 191 B -> `ESP_ERR_INVALID_SIZE`, `rejected=1` |
+| H21 | Buffer flush mengirim semua item | selftest 3b: `sent=15`, `count=0`, sink dipanggil 15 kali |
+| H22 | Command masuk queue lalu handler dipanggil | selftest 3c: `hits=1`, `dispatched=1` |
+| H23 | Subscribe MQTT command ulang pada reconnect | kode: `subscribe_all()` dipanggil saat `RAF_EV_MQTT_CONNECTED` |
 
 ## 3. Belum bisa diuji karena belum ada kode
 
-| Item | Fase |
-|---|---|
-| MQTT connect, LWT, offline buffer flush | 3 |
-| Command dispatcher (relay/reboot) | 3–4 |
-| HTTP `/status`, `/diag/events` | 6 |
+| Item | Fase | Status |
+|---|---|---|
+| MQTT connect, LWT | 3 | kode belum ada |
+| Command dispatcher (relay/reboot) | 3–4 | mekanisme ada + selftest LULUS di QEMU; perilaku relais belum diuji |
+| HTTP `/status`, `/diag/events` | 6 | belum ada kode |
 | OTA + rollback | butuh keputusan flash 2 MB vs 4 MB |
 
 ## 4. Keputusan yang masih menggantung
@@ -68,6 +75,7 @@ Terakhir diperbarui: 13 Des 2026 (setelah Fase 2b WiFi + 2c NetMgr).
 // main/app_config.h
 #define APP_ENABLE_INIT_SELFTEST   1
 #define APP_ENABLE_EVENT_SELFTEST  1
+#define APP_ENABLE_COM_SELFTEST    1
 ```
 
 Lalu:

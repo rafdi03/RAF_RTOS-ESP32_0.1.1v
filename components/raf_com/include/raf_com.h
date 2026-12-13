@@ -14,5 +14,7 @@
 #include "raf_com_event.h"
 #include "raf_com_wifi.h"
 #include "raf_com_netmgr.h"
+#include "raf_com_buffer.h"
+#include "raf_com_cmd.h"
 
 #endif /* RAF_COM_H_ */

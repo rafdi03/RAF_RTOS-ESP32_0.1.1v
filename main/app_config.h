@@ -108,3 +108,4 @@
 // sebelum rilis. Init-selftest aman: config invalid TIDAK merusak state.
 #define APP_ENABLE_INIT_SELFTEST   0
 #define APP_ENABLE_EVENT_SELFTEST  0
+#define APP_ENABLE_COM_SELFTEST    0    // Fase 3b buffer + 3c cmd

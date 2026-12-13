@@ -7,9 +7,12 @@
  *  Fase 2a: event bus (queue + task dispatcher) ikut hidup di start().
  *  Fase 2b: driver WiFi STA (raf_com_wifi.c) - hanya publish event.
  *  Fase 2c: netmgr (raf_com_netmgr.c) - pemilik tunggal reconnect.
+ *  Fase 3b: offline buffer (raf_com_buffer.c) - bounded, sink terpisah.
+ *  Fase 3c: command dispatcher (raf_com_cmd.c) - queue + task sendiri.
  *
  *  Yang BELUM ada (fase berikutnya):
- *    - Fase 3 : MQTT, offline buffer, command dispatcher, health
+ *    - Fase 3a: MQTT (mendaftarkan sink buffer + subscribe fn command)
+ *    - Fase 3d: health beacon
  *    - Fase 6 : HTTP diagnostic
  *
  *  Catatan desain:
@@ -30,6 +33,8 @@
 #include "raf_com_event.h"
 #include "raf_com_netmgr.h"
 #include "raf_com_wifi.h"
+#include "raf_com_buffer.h"
+#include "raf_com_cmd.h"
 
 static const char *TAG = "RAF_COM";
 
@@ -143,6 +148,34 @@ esp_err_t raf_com_init(const raf_com_cfg_t *cfg)
         return err;
     }
 
+    /* Fase 3b: offline buffer. Hanya queue; task dibuat saat start. */
+    err = raf_com_buffer_init(&s_cfg);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "buffer init gagal: %s", esp_err_to_name(err));
+        (void)raf_com_netmgr_deinit();
+        (void)raf_com_wifi_deinit();
+        (void)raf_com_event_deinit();
+        vSemaphoreDelete(s_lock);
+        s_lock  = NULL;
+        s_state = RAF_COM_STATE_ERROR;
+        return err;
+    }
+
+    /* Fase 3c: command dispatcher. Subscribe MQTT_CONNECTED di sini,
+     * jadi harus sebelum event bus jalan. */
+    err = raf_com_cmd_init(&s_cfg);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "cmd init gagal: %s", esp_err_to_name(err));
+        (void)raf_com_buffer_deinit();
+        (void)raf_com_netmgr_deinit();
+        (void)raf_com_wifi_deinit();
+        (void)raf_com_event_deinit();
+        vSemaphoreDelete(s_lock);
+        s_lock  = NULL;
+        s_state = RAF_COM_STATE_ERROR;
+        return err;
+    }
+
     s_init_time_us = esp_timer_get_time();
     s_state        = RAF_COM_STATE_INITIALIZED;
 
@@ -170,6 +203,25 @@ esp_err_t raf_com_start(void)
         return err;
     }
 
+    /* Fase 3b: task flush offline buffer. */
+    err = raf_com_buffer_start();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "raf_com_start: buffer gagal: %s",
+                 esp_err_to_name(err));
+        (void)raf_com_event_stop();
+        return err;
+    }
+
+    /* Fase 3c: task dispatcher command. */
+    err = raf_com_cmd_start();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "raf_com_start: cmd gagal: %s",
+                 esp_err_to_name(err));
+        (void)raf_com_buffer_stop();
+        (void)raf_com_event_stop();
+        return err;
+    }
+
     /* Fase 2b: driver WiFi. Kegagalan di sini bukan kesalahan config,
      * jadi state tetap INITIALIZED dan start boleh dicoba lagi. */
     if (s_cfg.wifi.enabled) {
@@ -177,6 +229,8 @@ esp_err_t raf_com_start(void)
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "raf_com_start: wifi gagal: %s",
                      esp_err_to_name(err));
+            (void)raf_com_cmd_stop();
+            (void)raf_com_buffer_stop();
             (void)raf_com_event_stop();
             return err;
         }
@@ -187,6 +241,8 @@ esp_err_t raf_com_start(void)
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "raf_com_start: netmgr gagal: %s",
                  esp_err_to_name(err));
+        (void)raf_com_cmd_stop();
+        (void)raf_com_buffer_stop();
         (void)raf_com_wifi_stop();
         (void)raf_com_event_stop();
         return err;
@@ -195,7 +251,8 @@ esp_err_t raf_com_start(void)
     s_state = RAF_COM_STATE_RUNNING;
 
     ESP_LOGI(TAG, "start OK - state RUNNING (%s)",
-             s_cfg.wifi.enabled ? "event bus + wifi + netmgr" : "event bus");
+             s_cfg.wifi.enabled ? "event bus + buffer + cmd + wifi + netmgr"
+                                : "event bus + buffer + cmd");
     return ESP_OK;
 }
 
@@ -210,11 +267,15 @@ esp_err_t raf_com_stop(void)
     /* Urutan penting:
      *   1. hentikan netmgr (tidak ada lagi yang memanggil connect)
      *   2. hentikan driver WiFi
-     *   3. hentikan event bus (setelah ini tidak ada publish)
-     *   4. baru lepas resource (event group, driver, queue)
+     *   3. hentikan task cmd + buffer (keduanya boleh publish event,
+     *      jadi harus berhenti SEBELUM event bus dimatikan)
+     *   4. hentikan event bus (setelah ini tidak ada publish)
+     *   5. baru lepas resource (queue, driver, event group)
      */
     (void)raf_com_netmgr_stop();
     (void)raf_com_wifi_stop();
+    (void)raf_com_cmd_stop();
+    (void)raf_com_buffer_stop();
 
     const esp_err_t err = raf_com_event_stop();
     if (err != ESP_OK) {
@@ -226,6 +287,8 @@ esp_err_t raf_com_stop(void)
     (void)raf_com_event_deinit();
     (void)raf_com_netmgr_deinit();
     (void)raf_com_wifi_deinit();
+    (void)raf_com_cmd_deinit();
+    (void)raf_com_buffer_deinit();
 
     s_state = RAF_COM_STATE_STOPPED;
 
@@ -272,8 +335,8 @@ raf_com_status_t raf_com_get_status(void)
     }
 
     st.wifi_connected = ws.connected;
-    st.mqtt_connected = false;      /* Fase 3 */
-    st.buffer_count   = 0;          /* Fase 3b */
+    st.mqtt_connected = false;      /* Fase 3a */
+    st.buffer_count   = (uint32_t)raf_com_buffer_count();
 
     if (s_lock != NULL) {
         xSemaphoreGive(s_lock);

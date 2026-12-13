@@ -240,8 +240,8 @@ float raf_kalman1d_update(raf_kalman1d_t *kf, float measurement);
 ## 5. `raf_com` — status
 
 **Aktif dan dibuild** sejak Fase 1. Event bus Fase 2a, WiFi Fase 2b, netmgr
-Fase 2c (13 Des 2026). Kode lama dipindah ke `legacy/raf_com_legacy/` dan
-tidak ikut dibuild.
+Fase 2c, offline buffer Fase 3b, command dispatcher Fase 3c (13 Des 2026).
+Kode lama dipindah ke `legacy/raf_com_legacy/` dan tidak ikut dibuild.
 
 Isi saat ini:
 
@@ -253,28 +253,38 @@ components/raf_com/
 │   ├── raf_com_types.h          # state/cfg/status + kontrak state
 │   ├── raf_com_event.h          # event bus + aturan subscriber B1
 │   ├── raf_com_wifi.h           # WiFi STA (hanya publisher event)
-│   └── raf_com_netmgr.h         # pemilik tunggal state koneksi
+│   ├── raf_com_netmgr.h         # pemilik tunggal state koneksi
+│   ├── raf_com_buffer.h         # offline buffer + sink transport
+│   └── raf_com_cmd.h            # command dispatcher + subscribe fn
 └── src/
     ├── raf_com.c                # lifecycle + validasi + status
     ├── raf_com_event.c          # queue 64, task dispatcher, recent 256
     ├── raf_com_wifi.c           # NVS/netif/event loop/driver WiFi
-    └── raf_com_netmgr.c         # task state machine + backoff
+    ├── raf_com_netmgr.c         # task state machine + backoff
+    ├── raf_com_buffer.c         # queue entri tetap + task flush
+    └── raf_com_cmd.c            # queue perintah + task dispatcher
 ```
 
 Yang sudah berfungsi:
 
 - `raf_com_init(&cfg)` — validasi, simpan config, event bus, driver WiFi
-  (belum connect), dan subscriber netmgr. Config invalid → `INVALID_ARG`,
-  state tetap `UNINITIALIZED`.
-- `raf_com_start()` — event bus → WiFi `esp_wifi_start()` → netmgr.
-  Kegagalan driver tidak mengubah state (tetap `INITIALIZED`, boleh retry).
-- `raf_com_stop()` — netmgr → WiFi → event bus → lepas resource; `STOPPED`
-  (terminal), independen dari `raf_stop()`.
+  (belum connect), subscriber netmgr, queue buffer, dan tabel command.
+  Config invalid → `INVALID_ARG`, state tetap `UNINITIALIZED`.
+- `raf_com_start()` — event bus → buffer → cmd → WiFi `esp_wifi_start()` →
+  netmgr. Kegagalan driver tidak mengubah state (tetap `INITIALIZED`, boleh
+  retry).
+- `raf_com_stop()` — netmgr → WiFi → cmd → buffer → event bus → lepas
+  resource; `STOPPED` (terminal), independen dari `raf_stop()`.
 - `raf_com_get_state()` / `raf_com_get_status()` — snapshot aman;
-  `wifi_connected` diisi dari status driver.
+  `wifi_connected` dari status driver, `buffer_count` dari isi queue.
 - `raf_com_get_config()` — `const` pointer; `raf_com_get_config_copy()`.
 - `raf_com_event_publish()` / `_isr()` — non-blocking, hanya saat bus RUNNING.
 - `raf_com_event_subscribe()` — hanya sebelum `raf_com_start()`.
+- `raf_com_buffer_*` — push non-blocking, overflow buang item tertua, TTL,
+  sink dipanggil dari task `raf_buf`.
+- `raf_com_cmd_*` — register sebelum start, `queue_push` dari handler MQTT,
+  handler dipanggil dari task `raf_cmd`, subscribe ulang saat
+  `MQTT_CONNECTED`.
 - `raf_com_event_recent()` / `_dump_recent()` / `_get_stats()` — diagnosa.
 - `raf_com_wifi_get_status()` — `connected`, `rssi`, jumlah connect/disconnect,
   reason terakhir.
@@ -297,7 +307,8 @@ Yang belum (sesuai fase):
 
 | Fase | Isi |
 |---|---|
-| 3 | MQTT, offline buffer, command dispatcher, health |
+| 3a | MQTT (sink buffer, subscribe fn command, LWT) |
+| 3d | health beacon |
 | 6 | HTTP diagnostic |
 
 Catatan QEMU: emulator tidak punya PHY WiFi, jadi set `APP_ENABLE_WIFI 0`
@@ -316,7 +327,7 @@ ESP_ERROR_CHECK(raf_com_init(&s_com_cfg));         // config + event bus + drive
 ESP_ERROR_CHECK(raf_init());                       // mutex + WDT
 ESP_ERROR_CHECK(raf_app_register_modules(...));    // init modul + daftar task
 ESP_ERROR_CHECK(raf_start());                      // buat task FreeRTOS
-ESP_ERROR_CHECK(raf_com_start());                  // event bus + WiFi + netmgr
+ESP_ERROR_CHECK(raf_com_start());                  // event bus + buffer + cmd + WiFi + netmgr
 ```
 
 Demo di `main.c` memakai tiga modul:
