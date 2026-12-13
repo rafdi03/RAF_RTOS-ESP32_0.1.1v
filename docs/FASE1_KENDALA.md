@@ -86,3 +86,17 @@ subscriber lambat: 2xxx us (batas 100 us), event=HEALTH_WARN ...
 
 **Jangan lupa balikkan kedua flag ke `0` sebelum rilis** — selftest memakan
 waktu boot (~1,5 detik) dan memicu warning yang disengaja.
+
+## 6. Catatan QEMU
+
+- QEMU (`qemu-xtensa` 9.2.2) sudah dipasang di mesin ini; `idf.py qemu` berfungsi.
+- Pada boot **dengan selftest**, pernah muncul satu baris
+  `task_wdt: esp_task_wdt_reset(707): task not found`. Penyebabnya: framework
+  mengubah `idle_core_mask` TWDT menjadi 0 saat reconfigure, dan idle task
+  sempat memanggil reset sebelum unsubscribe selesai. Muncul **sekali**, tidak
+  berulang, dan **tidak muncul pada boot final (selftest 0)**. Bukan bug
+  framework; kalau mengganggu, set `CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0=n`.
+- Timing QEMU tidak representatif: callback kosong terukur 157-296 us pada
+  event pertama (cold start). Ukur ulang di hardware sebelum menyimpulkan
+  pelanggaran B1.
+
