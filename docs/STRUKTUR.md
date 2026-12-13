@@ -255,14 +255,16 @@ components/raf_com/
 │   ├── raf_com_wifi.h           # WiFi STA (hanya publisher event)
 │   ├── raf_com_netmgr.h         # pemilik tunggal state koneksi
 │   ├── raf_com_buffer.h         # offline buffer + sink transport
-│   └── raf_com_cmd.h            # command dispatcher + subscribe fn
+│   ├── raf_com_cmd.h            # command dispatcher + subscribe fn
+│   └── raf_com_mqtt.h           # MQTT transport (sink buffer, subscribe cmd)
 └── src/
-    ├── raf_com.c                # lifecycle + validasi + status
+    ├── raf_com.c                # lifecycle + validasi + status + raf_com_publish
     ├── raf_com_event.c          # queue 64, task dispatcher, recent 256
     ├── raf_com_wifi.c           # NVS/netif/event loop/driver WiFi
     ├── raf_com_netmgr.c         # task state machine + backoff
     ├── raf_com_buffer.c         # queue entri tetap + task flush
-    └── raf_com_cmd.c            # queue perintah + task dispatcher
+    ├── raf_com_cmd.c            # queue perintah + task dispatcher
+    └── raf_com_mqtt.c           # esp_mqtt client, LWT, event -> buffer/cmd
 ```
 
 Yang sudah berfungsi:
@@ -271,9 +273,9 @@ Yang sudah berfungsi:
   (belum connect), subscriber netmgr, queue buffer, dan tabel command.
   Config invalid → `INVALID_ARG`, state tetap `UNINITIALIZED`.
 - `raf_com_start()` — event bus → buffer → cmd → WiFi `esp_wifi_start()` →
-  netmgr. Kegagalan driver tidak mengubah state (tetap `INITIALIZED`, boleh
-  retry).
-- `raf_com_stop()` — netmgr → WiFi → cmd → buffer → event bus → lepas
+  netmgr → MQTT client (hanya bila WiFi aktif). Kegagalan driver tidak mengubah state (tetap
+  `INITIALIZED`, boleh retry).
+- `raf_com_stop()` — netmgr → WiFi → MQTT → cmd → buffer → event bus → lepas
   resource; `STOPPED` (terminal), independen dari `raf_stop()`.
 - `raf_com_get_state()` / `raf_com_get_status()` — snapshot aman;
   `wifi_connected` dari status driver, `buffer_count` dari isi queue.
@@ -285,6 +287,12 @@ Yang sudah berfungsi:
 - `raf_com_cmd_*` — register sebelum start, `queue_push` dari handler MQTT,
   handler dipanggil dari task `raf_cmd`, subscribe ulang saat
   `MQTT_CONNECTED`.
+- `raf_com_mqtt_*` — client MQTT (LWT dari config), sink buffer via
+  `raf_com_mqtt_publish_now()`, subscribe fn cmd via `raf_com_mqtt_subscribe()`,
+  `MQTT_EVENT_DATA` dipush ke queue cmd, event bus `RAF_EV_MQTT_CONNECTED`/
+  `RAF_EV_MQTT_DISCONNECTED`.
+- `raf_com_publish(topic, data, qos)` — publish ke MQTT; kalau MQTT belum
+  terhubung, item masuk offline buffer (fallback).
 - `raf_com_event_recent()` / `_dump_recent()` / `_get_stats()` — diagnosa.
 - `raf_com_wifi_get_status()` — `connected`, `rssi`, jumlah connect/disconnect,
   reason terakhir.
@@ -297,6 +305,7 @@ Pembagian tugas yang mengikat:
 |---|---|---|
 | `raf_com_wifi.c` | publish `WIFI_STARTED/UP/DOWN`, baca status | memanggil `esp_wifi_connect()`, menghitung retry |
 | `raf_com_netmgr.c` | memanggil `esp_wifi_connect()`, atur backoff, publish `NET_UP/DOWN` | I/O jaringan lain, parsing |
+| `raf_com_mqtt.c` | `raf_com_mqtt_publish_now()` (sink buffer), `raf_com_mqtt_subscribe()` (subscribe cmd), LWT, push `MQTT_EVENT_DATA` ke queue cmd | memanggil `esp_wifi_connect()`, menghitung retry, parsing payload |
 | subscriber event bus | set bit / kirim queue timeout 0 | blocking, log berat, I/O |
 
 Kontrak penting: **semua publish/subscribe gagal dengan
@@ -307,7 +316,6 @@ Yang belum (sesuai fase):
 
 | Fase | Isi |
 |---|---|
-| 3a | MQTT (sink buffer, subscribe fn command, LWT) |
 | 3d | health beacon |
 | 6 | HTTP diagnostic |
 
@@ -327,7 +335,7 @@ ESP_ERROR_CHECK(raf_com_init(&s_com_cfg));         // config + event bus + drive
 ESP_ERROR_CHECK(raf_init());                       // mutex + WDT
 ESP_ERROR_CHECK(raf_app_register_modules(...));    // init modul + daftar task
 ESP_ERROR_CHECK(raf_start());                      // buat task FreeRTOS
-ESP_ERROR_CHECK(raf_com_start());                  // event bus + buffer + cmd + WiFi + netmgr
+ESP_ERROR_CHECK(raf_com_start());                  // event bus + buffer + cmd + WiFi + netmgr + mqtt
 ```
 
 Demo di `main.c` memakai tiga modul:

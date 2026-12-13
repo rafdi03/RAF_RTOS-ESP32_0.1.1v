@@ -2,8 +2,9 @@
 
 Tanggal: 13 Des 2026
 Status akhir: Fase 1 selesai, Fase 2a (event bus), 2b (WiFi), 2c (netmgr),
-Fase 3b (offline buffer), 3c (command dispatcher) selesai dan ter-build.
-Fase 3a (MQTT), 3d (health), Fase 4 (modul hardware), Fase 5 (soak) dan
+Fase 3b (offline buffer), 3c (command dispatcher), 3a (MQTT transport)
+selesai dan ter-build.
+Fase 3d (health), Fase 4 (modul hardware), Fase 5 (soak) dan
 Fase 6 (HTTP/OTA) masih menunggu.
 
 ---

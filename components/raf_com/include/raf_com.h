@@ -16,5 +16,10 @@
 #include "raf_com_netmgr.h"
 #include "raf_com_buffer.h"
 #include "raf_com_cmd.h"
+#include "raf_com_mqtt.h"
+
+/* @brief Publish ke MQTT; kalau MQTT belum terhubung, item
+ * masuk offline buffer. Non-blocking. */
+esp_err_t raf_com_publish(const char *topic, const char *data, int qos);
 
 #endif /* RAF_COM_H_ */

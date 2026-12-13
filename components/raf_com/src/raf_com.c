@@ -9,9 +9,10 @@
  *  Fase 2c: netmgr (raf_com_netmgr.c) - pemilik tunggal reconnect.
  *  Fase 3b: offline buffer (raf_com_buffer.c) - bounded, sink terpisah.
  *  Fase 3c: command dispatcher (raf_com_cmd.c) - queue + task sendiri.
+ *  Fase 3a: MQTT transport (raf_com_mqtt.c) - sink buffer + subscribe
+ *          fn cmd, LWT, raf_com_publish() dengan fallback buffer.
  *
  *  Yang BELUM ada (fase berikutnya):
- *    - Fase 3a: MQTT (mendaftarkan sink buffer + subscribe fn command)
  *    - Fase 3d: health beacon
  *    - Fase 6 : HTTP diagnostic
  *
@@ -183,7 +184,7 @@ esp_err_t raf_com_init(const raf_com_cfg_t *cfg)
              s_cfg.device_id,
              (s_cfg.device_model != NULL) ? s_cfg.device_model : "-",
              (s_cfg.fw_version != NULL) ? s_cfg.fw_version : "-");
-    ESP_LOGI(TAG, "init: event bus siap; %s; MQTT menyusul (Fase 3)",
+    ESP_LOGI(TAG, "init: event bus siap; %s; buffer+cmd siap; MQTT transport siap (Fase 3a)",
              s_cfg.wifi.enabled ? "driver WiFi siap" : "WiFi dimatikan");
 
     return ESP_OK;
@@ -248,11 +249,29 @@ esp_err_t raf_com_start(void)
         return err;
     }
 
+    /* Fase 3a: MQTT transport (butuh network, jadi hanya bila WiFi
+     * aktif). Bind buffer sink + cmd subscribe fn. */
+    if (s_cfg.wifi.enabled) {
+        err = raf_com_mqtt_start();
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "raf_com_start: mqtt gagal: %s",
+                     esp_err_to_name(err));
+            (void)raf_com_mqtt_stop();
+            (void)raf_com_cmd_stop();
+            (void)raf_com_buffer_stop();
+            (void)raf_com_wifi_stop();
+            (void)raf_com_netmgr_stop();
+            (void)raf_com_event_stop();
+            return err;
+        }
+    }
+
     s_state = RAF_COM_STATE_RUNNING;
 
     ESP_LOGI(TAG, "start OK - state RUNNING (%s)",
-             s_cfg.wifi.enabled ? "event bus + buffer + cmd + wifi + netmgr"
-                                : "event bus + buffer + cmd");
+             s_cfg.wifi.enabled
+                 ? "event bus + buffer + cmd + wifi + netmgr + mqtt"
+                 : "event bus + buffer + cmd");
     return ESP_OK;
 }
 
@@ -267,13 +286,15 @@ esp_err_t raf_com_stop(void)
     /* Urutan penting:
      *   1. hentikan netmgr (tidak ada lagi yang memanggil connect)
      *   2. hentikan driver WiFi
-     *   3. hentikan task cmd + buffer (keduanya boleh publish event,
+     *   3. hentikan MQTT client (lepaskan binding buffer/cmd sink)
+     *   4. hentikan task cmd + buffer (keduanya boleh publish event,
      *      jadi harus berhenti SEBELUM event bus dimatikan)
      *   4. hentikan event bus (setelah ini tidak ada publish)
      *   5. baru lepas resource (queue, driver, event group)
      */
     (void)raf_com_netmgr_stop();
     (void)raf_com_wifi_stop();
+    (void)raf_com_mqtt_stop();
     (void)raf_com_cmd_stop();
     (void)raf_com_buffer_stop();
 
@@ -299,6 +320,28 @@ esp_err_t raf_com_stop(void)
 }
 
 /* ============================================================
+ * Publish publik
+ * ============================================================ */
+
+esp_err_t raf_com_publish(const char *topic, const char *data, int qos)
+{
+    if (s_state != RAF_COM_STATE_RUNNING) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (topic == NULL || data == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    /* Coba langsung ke MQTT. Jika MQTT belum terhubung/berjalan,
+     * jatuh ke offline buffer. */
+    if (raf_com_mqtt_publish_now(topic, data, strlen(data), qos) == ESP_OK) {
+        return ESP_OK;
+    }
+
+    return raf_com_buffer_push(topic, data, qos);
+}
+
+/* ============================================================
  * Status
  * ============================================================ */
 
@@ -315,6 +358,7 @@ raf_com_status_t raf_com_get_status(void)
     /* Diambil di luar mutex raf_com: spinlock wifi hanya sebentar dan
      * tidak pernah memanggil balik ke raf_com (tidak ada deadlock). */
     const raf_com_wifi_status_t ws = raf_com_wifi_get_status();
+    const raf_com_mqtt_status_t ms = raf_com_mqtt_get_status();
 
     if (s_lock != NULL) {
         xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -335,7 +379,7 @@ raf_com_status_t raf_com_get_status(void)
     }
 
     st.wifi_connected = ws.connected;
-    st.mqtt_connected = false;      /* Fase 3a */
+    st.mqtt_connected = ms.connected;
     st.buffer_count   = (uint32_t)raf_com_buffer_count();
 
     if (s_lock != NULL) {

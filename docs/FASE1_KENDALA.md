@@ -3,7 +3,7 @@
 Dokumen ini mencatat **secara eksplisit** apa yang sudah terbukti dan apa yang
 belum, supaya saat board datang tinggal eksekusi checklist — bukan mengingat-ingat.
 
-Terakhir diperbarui: 13 Des 2026 (setelah Fase 2b WiFi + 2c NetMgr + Fase 3b buffer + 3c cmd).
+Terakhir diperbarui: 13 Des 2026 (setelah Fase 2b WiFi + 2c NetMgr + Fase 3b buffer + 3c cmd + 3a MQTT).
 
 ---
 
@@ -15,8 +15,10 @@ Terakhir diperbarui: 13 Des 2026 (setelah Fase 2b WiFi + 2c NetMgr + Fase 3b buf
 | `raf_com.c` + `raf_com_event.c` ikut dikompilasi & dilink | tidak ada undefined reference |
 | `raf_com_wifi.c` + `raf_com_netmgr.c` ikut dikompilasi & dilink | build sukses, 0 warning |
 | `raf_com_buffer.c` + `raf_com_cmd.c` ikut dikompilasi & dilink | build sukses, 0 warning |
+| `raf_com_mqtt.c` + `raf_com_mqtt.h` ikut dikompilasi & dilink | build sukses, 0 warning |
+| Sink buffer (mqtt) + subscribe fn cmd (mqtt) | sink = `raf_com_mqtt_publish_now`, subscribe fn = `raf_com_mqtt_subscribe` |
 | Selftest buffer + command (`APP_ENABLE_COM_SELFTEST 1`) di QEMU | `HASIL: LULUS`: overflow membuang item tertua, payload terlalu panjang ditolak, flush memanggil sink 15/15, command handler terpanggil 1/1 |
-| Ukuran binary & sisa partisi | `idf.py size` (lihat laporan Fase 2b/2c/3b/3c) |
+| Ukuran binary & sisa partisi | `idf.py size` (lihat laporan Fase 2b/2c/3b/3c/3a) |
 | Jalur selftest (`APP_ENABLE_*_SELFTEST 1`) ikut dikompilasi | build sukses, 0 warning |
 | Config invalid tidak merusak state | kode: validasi gagal → state tetap `UNINITIALIZED` |
 | Kontrak state (publish sebelum RUNNING → `INVALID_STATE`) | kode + selftest init |
@@ -55,7 +57,7 @@ Terakhir diperbarui: 13 Des 2026 (setelah Fase 2b WiFi + 2c NetMgr + Fase 3b buf
 
 | Item | Fase | Status |
 |---|---|---|
-| MQTT connect, LWT | 3 | kode belum ada |
+| MQTT connect, LWT | 3 | kode sudah ada (`raf_com_mqtt.c`), runtime belum teruji (butuh hardware) |
 | Command dispatcher (relay/reboot) | 3–4 | mekanisme ada + selftest LULUS di QEMU; perilaku relais belum diuji |
 | HTTP `/status`, `/diag/events` | 6 | belum ada kode |
 | OTA + rollback | butuh keputusan flash 2 MB vs 4 MB |

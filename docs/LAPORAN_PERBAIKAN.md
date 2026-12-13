@@ -718,3 +718,76 @@ yang lambat kini terlihat di kolom `slot=N`.
 Fase 3a MQTT (sink buffer, subscribe fn command, LWT), lalu 3d health.
 Sebelum 3a, verifikasi broker dari laptop (EMQX publik) dan ganti
 `APP_DEVICE_ID` dengan suffix unik.
+
+---
+
+# Bagian VII - Fase 3a (MQTT transport), 13 Des 2026
+
+## 32. Yang ditambahkan
+
+| File | Isi |
+|---|---|
+| `include/raf_com_mqtt.h` | API MQTT transport: start/stop, subscribe, publish_now, status |
+| `src/raf_com_mqtt.c` | esp_mqtt client, LWT dari config, event handler, binding ke buffer sink + cmd subscribe fn |
+| `raf_com.h` | include `raf_com_mqtt.h`, prototipe `raf_com_publish()` |
+| `raf_com.c` | `raf_com_publish()` (publish ke MQTT, fallback buffer), start memanggil `raf_com_mqtt_start()` setelah netmgr, stop memanggil `raf_com_mqtt_stop()`, status `mqtt_connected` dari `raf_com_mqtt_get_status()` |
+| `CMakeLists.txt` | `src/raf_com_mqtt.c` ditambah di SRCS |
+
+## 33. Desain (disesuaikan dengan signature yang sudah ada)
+
+Beberapa signature dari proposal awal perlu disesuaikan dengan kode 3b/3c:
+
+| Item | Proposal awal | Yang benar (sesuai kode yang ada) |
+|---|---|---|
+| Buffer sink | `(topic, data, len, qos)` | `(topic, data, len, qos, ctx)` (sink_t dari `raf_com_buffer.h`) |
+| Cmd subscribe fn | `(topic, qos)` | `(topic, qos, ctx)` (fn dari `raf_com_cmd.h`) |
+| MQTT event handler | `void (*)(void *arg, base, id, data)` dengan data `esp_mqtt_event_t *` | sama, tapi id dibaca sebagai `int32_t` dan data dipakai sebagai `esp_mqtt_event_t *` |
+| `esp_mqtt_client_publish` | (client, topic, data, len, qos) | (client, topic, data, len, qos, retain) - 6 arg |
+| `esp_mqtt_client_subscribe` | mengembalikan esp_err_t | mengembalikan message_id (int); < 0 berarti gagal |
+
+## 34. Alur
+
+- `raf_com_mqtt_start()` dibaca config via `raf_com_get_config()` (bukan
+  `app_config.h`), membaca uri/user/pass/keepalive/LWT dari `cfg->mqtt`.
+- LWT: `cfg->mqtt.lwt_offline` di-set sebagai last will (qos 1, retain).
+- `MQTT_EVENT_CONNECTED` -> set connected, increment count, publish LWT
+  online (`raf_com_mqtt_publish_now` dengan qos 1), publish event bus
+  `RAF_EV_MQTT_CONNECTED`.
+- `MQTT_EVENT_DISCONNECTED` -> set connected=false, increment count,
+  publish event bus `RAF_EV_MQTT_DISCONNECTED`.
+- `MQTT_EVENT_DATA` -> `raf_com_cmd_queue_push(topic, topic_len, data,
+  data_len)` (non-blocking, tanpa parsing di sini).
+- `MQTT_EVENT_ERROR` -> dicatat di status `last_error`.
+- Sink buffer = `raf_com_mqtt_publish_now` (jika MQTT belum connected,
+  mengembalikan `ESP_ERR_INVALID_STATE` supaya item tetap di buffer).
+- Cmd subscribe fn = `raf_com_mqtt_subscribe(topic, qos)`.
+
+## 35. `raf_com_publish(topic, data, qos)` (baru)
+
+- Jika state bukan RUNNING -> `ESP_ERR_INVALID_STATE`.
+- Coba `raf_com_mqtt_publish_now`; jika ESP_OK, done.
+- Jika MQTT belum terhubung, item masuk offline buffer via
+  `raf_com_buffer_push` (fallback).
+
+## 36. Verifikasi
+
+- Build: **0 warning, 0 error**.
+- `raf-framework.bin` = 0xDC510 (902,416 byte), sisa partisi 14%
+  (0x23AF0 B dari 1 MB).
+- Ukuran akhir:
+
+| Tipe | Terpakai | Sisa | Total |
+|---|---|---|---|
+| DRAM | 47.527 B (26,3%) | 133.209 B | 180.736 B |
+| IRAM | 90.243 B (68,9%) | 40.829 B | 131.072 B |
+| Flash code | 660.742 B | - | - |
+| Flash data | 133.520 B | - | - |
+
+- Runtime MQTT tidak bisa diuji di QEMU (WiFi tidak bisa dijalankan di
+  QEMU; tanpa board juga tidak bisa). End-to-end (connect broker,
+  LWT, command dari laptop) tetap butuh hardware.
+
+## 37. Langkah berikutnya
+
+Fase 3d (health beacon), Fase 4 (relay/IMU/LCD/UART), Fase 5 (soak).
+Sebelum flash ke broker publik, `APP_DEVICE_ID` perlu suffix unik.
