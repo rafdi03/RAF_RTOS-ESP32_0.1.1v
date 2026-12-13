@@ -1,7 +1,7 @@
 /*
  * raf_config.h
  *
- *  RAF Framework — Konfigurasi Compile-Time
+ *  RAF Framework - Konfigurasi Compile-Time
  *  Created on: 19 Sept 2026
  *      Author: Rafdi
  *

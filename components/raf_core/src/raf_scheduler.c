@@ -1,7 +1,7 @@
 /*
  * raf_scheduler.c
  *
- *  RAF Core — Task Scheduler Implementation
+ *  RAF Core - Task Scheduler Implementation
  *  Created on: 4 Sept 2026
  *      Author: Rafdi
  */
@@ -149,7 +149,7 @@ static void raf_wait_until(TickType_t target_tick)
 }
 
 /* ============================================================
- * Task Wrapper — the heart of the scheduler
+ * Task Wrapper - the heart of the scheduler
  * ============================================================ */
 static void raf_task_wrapper(void *arg)
 {
@@ -458,7 +458,7 @@ esp_err_t raf_start(void)
     s_state = RAF_STATE_RUNNING;
     xSemaphoreGive(s_registry_lock);
 
-    ESP_LOGI(TAG, "RAF running — %zu task(s) active", s_task_count);
+    ESP_LOGI(TAG, "RAF running - %zu task(s) active", s_task_count);
     return ESP_OK;
 }
 
@@ -508,7 +508,7 @@ esp_err_t raf_stop(void)
         if (all_done) break;
 
         if ((xTaskGetTickCount() - start) > timeout) {
-            ESP_LOGE(TAG, "raf_stop timeout (%lu ms) — task masih berjalan",
+            ESP_LOGE(TAG, "raf_stop timeout (%lu ms) - task masih berjalan",
                      (unsigned long)(max_period + 1000));
             s_stop_request = false;
             return ESP_ERR_TIMEOUT;

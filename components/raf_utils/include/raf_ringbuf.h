@@ -1,7 +1,7 @@
 /*
  * raf_ringbuf.h
  *
- *  RAF Utils — Ring Buffer & CRC
+ *  RAF Utils - Ring Buffer & CRC
  *  Created on: 7 Sept 2026
  *      Author: Rafdi
  *
@@ -42,7 +42,7 @@ extern "C" {
  * Types
  * ============================================================ */
 
-/* Generic packet — untuk protokol biner ber-CRC */
+/* Generic packet - untuk protokol biner ber-CRC */
 typedef struct {
     uint8_t  preamble;
     uint8_t  msg_type;

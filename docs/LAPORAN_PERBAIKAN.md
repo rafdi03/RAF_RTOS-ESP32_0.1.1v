@@ -465,4 +465,70 @@ angka ini harus diukur ulang; kalau memang > 100 us, naikkan
 2. `raf_com_netmgr.c` — pemilik tunggal state koneksi (R4), retry/backoff, subscribe event.
 3. `raf_com_start()` memanggil WiFi init + netmgr setelah event bus.
 
+---
+
+# Bagian IV - Perbaikan Build (13 Des 2026)
+
+## 24. Tiga kegagalan build yang dilaporkan dan perbaikannya
+
+### 24.1 `app_config.h` berubah UPPERCASE
+
+Gejala:
+
+```
+error: invalid preprocessing directive #DEFINE
+error: invalid preprocessing directive #IF; did you mean #if?
+```
+
+Seluruh file ter-uppercase (`#DEFINE`, `#IF`, `0X27`, `2.5F`, `MQTT://`,
+`DEVICE/...`). Penyebabnya tool editor, bukan kode. Perbaikan:
+
+- File ditulis ulang dengan case yang benar (`#define`, `#if defined`, `0x27`,
+  `2.5f`, `mqtt://`, `device/...`).
+- Kredensial pengguna (`RUMAH KITA 4G` / `EKAGUNAPUTRA03`) dan host MQTT
+  dipertahankan.
+- Ditambah peringatan di header: jangan uppercase, wajib ASCII.
+
+### 24.2 `UnicodeEncodeError: 'charmap' ... '\u2605'`
+
+`★` di `app_config.h` dan `—` (em dash) di 16 file `.c/.h` membuat `idf.py`
+crash saat mencetak baris error compiler di console cp1252. Perbaikan:
+
+- 16 file dibersihkan: `—` -> `-`, `★` -> `*`, `Ω` -> `ohm`.
+- Verifikasi otomatis: **0 file non-ASCII** tersisa di `main/`, `components/`,
+  `examples/`.
+- Aturan ditulis di `README.md` dan `docs/RTOS_RULES.md` (S1-S4).
+
+### 24.3 Warning `MINIMAL_BUILD`
+
+Root `CMakeLists.txt` menyalakan `COMPONENTS` **dan** `MINIMAL_BUILD ON`.
+IDF mengabaikan yang kedua dan mencetak warning. Perbaikan: baris
+`idf_build_set_property(MINIMAL_BUILD ON)` dihapus; `COMPONENTS` sudah cukup.
+
+### 24.4 `git: 'submodule' is not a git command`
+
+Bukan dari project: CMake memilih git scoop minimal
+(`C:\Users\Rafdi\scoop\apps\git\current\bin\git.exe`) yang tidak punya
+`git-submodule`. Penanganan:
+
+- Root `CMakeLists.txt`: bila `GIT_EXECUTABLE` belum diset, pakai
+  `C:/Program Files/Git/cmd/git.exe` (Git for Windows lengkap).
+- `build.ps1` (baru): menaruh Git lengkap di depan `PATH`, export IDF bila
+  belum, lalu meneruskan argumen ke `idf.py`. Ini juga menutup sub-project
+  bootloader yang punya cache CMake sendiri.
+- Verifikasi: `build\bootloader\CMakeCache.txt` sekarang menunjuk
+  `C:/Program Files/Git/cmd/git.exe`; log build tidak lagi memuat baris git.
+
+## 25. Verifikasi setelah perbaikan
+
+| Item | Hasil |
+|---|---|
+| `.\build.ps1 build` | sukses, **0 warning, 0 error**, tanpa baris `git:` |
+| `idf.py build` biasa (cache sudah benar) | sukses, **0 warning, 0 error** |
+| File non-ASCII di source | **0** |
+| `MINIMAL_BUILD` warning | hilang |
+| `raf-framework.bin` | `0x258E0` (153.824 byte), sisa 85% |
+| `app_config.h` | case benar, ASCII, kredensial pengguna utuh |
+
+
 

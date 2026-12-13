@@ -1,7 +1,7 @@
 /*
  * raf_com.h
  *
- *  RAF Com — Umbrella Header
+ *  RAF Com - Umbrella Header
  *
  *  Aplikasi cukup meng-include file ini. Header lain ditambahkan
  *  bertahap sesuai fase (wifi, netmgr, mqtt, cmd, health, http).

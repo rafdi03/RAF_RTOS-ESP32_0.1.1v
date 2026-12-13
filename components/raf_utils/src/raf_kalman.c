@@ -1,7 +1,7 @@
 /*
  * raf_kalman.c
  *
- *  RAF Utils — Kalman Filter 1D
+ *  RAF Utils - Kalman Filter 1D
  *  Created on: 23 Sept 2026
  *      Author: Rafdi
  */

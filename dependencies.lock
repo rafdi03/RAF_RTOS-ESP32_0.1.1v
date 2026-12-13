@@ -16,6 +16,6 @@ dependencies:
 direct_dependencies:
 - espressif/esp_modem
 - idf
-manifest_hash: 8724f3e95cfeeb7f8d2a25b6cc9ea641968a15cb7e239164ca9f9d63f50057ad
+manifest_hash: e897e0656841a88b1bc57ddd5b7a1e38c49bc5897a93333505913cdedf67236b
 target: esp32
 version: 3.0.0

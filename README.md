@@ -61,12 +61,32 @@ raf_init()  ->  raf_app_register_modules()  ->  raf_start()
 ## Build & Flash
 
 ```powershell
-# Windows (PowerShell) — sesuaikan path IDF
-& C:\esp\v6.0\esp-idf\export.ps1
+# Cara yang disarankan (wrapper): export IDF + pilih Git yang benar otomatis
 cd C:\Project_ESP
-idf.py build
-idf.py -p COMx flash monitor
+.\build.ps1 build
+.\build.ps1 -p COMx flash monitor
 ```
+
+Wrapper melakukan dua hal: meng-export ESP-IDF bila belum, dan menaruh
+**Git for Windows lengkap** di depan `PATH`. Di mesin ini ada git scoop minimal
+yang tidak punya `git submodule`, sehingga tanpa wrapper IDF mencetak:
+
+```
+git: 'submodule' is not a git command
+```
+
+Pesan itu tidak menggagalkan build, tapi bisa dihilangkan permanen dengan
+`.\build.ps1` (atau `setx IDF_SKIP_CHECK_SUBMODULES 1` sekali, lalu buka
+terminal baru). Build incremental dengan `idf.py build` biasa tetap bersih.
+
+### Aturan file sumber (penting)
+
+- **ASCII murni.** Jangan tulis `—`, `★`, `Ω`, `µ`, `→` di `.c/.h`. Karakter
+  non-ASCII membuat `idf.py` crash di console Windows cp1252 saat mencetak
+  baris error compiler (`UnicodeEncodeError`).
+- **Jangan pakai fitur editor "convert to uppercase".** Preprocessor C
+  case-sensitive: `#DEFINE`, `#IF`, `0X27`, `2.5F` semuanya invalid.
+- `main/app_config.h` adalah satu-satunya tempat konfigurasi aplikasi.
 
 ## Konfigurasi — Satu File
 

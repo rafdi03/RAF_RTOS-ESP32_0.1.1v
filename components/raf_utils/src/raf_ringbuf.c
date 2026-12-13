@@ -1,7 +1,7 @@
 /*
  * raf_ringbuf.c
  *
- *  RAF Utils — Ring Buffer & CRC
+ *  RAF Utils - Ring Buffer & CRC
  *  Created on: 7 Sept 2026
  *      Author: Rafdi
  */

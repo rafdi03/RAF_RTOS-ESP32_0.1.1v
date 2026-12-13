@@ -1,7 +1,7 @@
 /*
  * raf_scheduler.h
  *
- *  RAF Core — Task Scheduler API
+ *  RAF Core - Task Scheduler API
  *  Created on: 4 Sept 2026
  *      Author: Rafdi
  *

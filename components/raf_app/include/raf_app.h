@@ -1,20 +1,20 @@
 /*
  * raf_app.h
  *
- *  RAF App — Generic Module Registration
+ *  RAF App - Generic Module Registration
  *  Created on: 30 Sept 2026
  *      Author: Rafdi
  *
  *  API untuk mendaftarkan kumpulan modul aplikasi ke scheduler
- *  dalam satu panggilan. Generic — tidak tahu apa itu sensor,
+ *  dalam satu panggilan. Generic - tidak tahu apa itu sensor,
  *  DHT22, LCD, dll.
  */
 
 #ifndef RAF_APP_RAF_APP_H_
 #define RAF_APP_RAF_APP_H_
 
-#include "raf_core.h"
 #include "esp_err.h"
+#include "raf_core.h"
 #include <stdbool.h>
 #include <stddef.h>
 
@@ -40,10 +40,10 @@ extern "C" {
  * Urutan elemen di array = urutan init = urutan task ID.
  */
 typedef struct {
-    const char         *name;        /* Nama modul (untuk logging)       */
-    esp_err_t         (*init)(void); /* Opsional — dipanggil sekali      */
-    raf_task_config_t   task;        /* callback NULL = tidak ada task   */
-    bool                required;    /* true = fatal jika init gagal     */
+	const char *name;		 /* Nama modul (untuk logging)       */
+	esp_err_t (*init)(void); /* Opsional - dipanggil sekali      */
+	raf_task_config_t task;	 /* callback NULL = tidak ada task   */
+	bool required;			 /* true = fatal jika init gagal     */
 } raf_module_t;
 
 /* ============================================================
@@ -79,9 +79,9 @@ esp_err_t raf_app_register_modules(const raf_module_t *modules, size_t count);
  * @return ESP_OK bila semua modul required berhasil
  */
 esp_err_t raf_app_register_modules_ex(const raf_module_t *modules, size_t count,
-                                      raf_task_id_t *ids_out,
-                                      size_t ids_capacity,
-                                      size_t *registered_out);
+									  raf_task_id_t *ids_out,
+									  size_t ids_capacity,
+									  size_t *registered_out);
 
 #ifdef __cplusplus
 }

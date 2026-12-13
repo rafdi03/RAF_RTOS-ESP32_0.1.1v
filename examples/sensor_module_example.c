@@ -25,12 +25,12 @@ static raf_kalman1d_t s_kalman;
 static raf_task_id_t  s_self_id = RAF_TASK_INVALID_ID;
 
 /* ============================================================
- * Init — dipanggil sekali oleh raf_app_register_modules()
+ * Init - dipanggil sekali oleh raf_app_register_modules()
  * ============================================================ */
 static esp_err_t sensor_init(void)
 {
     /* Contoh: init bus I2C/SPI/ADC di sini.
-     * Jangan buat task di sini — scheduler yang membuatnya. */
+     * Jangan buat task di sini - scheduler yang membuatnya. */
 
     raf_kalman1d_init(&s_kalman, /*Q=*/0.01f, /*R=*/0.5f, /*x0=*/0.0f);
 
@@ -39,7 +39,7 @@ static esp_err_t sensor_init(void)
 }
 
 /* ============================================================
- * Baca hardware — pisahkan dari callback supaya mudah di-unit-test
+ * Baca hardware - pisahkan dari callback supaya mudah di-unit-test
  * ============================================================ */
 static float sensor_read_raw(void)
 {
@@ -48,7 +48,7 @@ static float sensor_read_raw(void)
 }
 
 /* ============================================================
- * Task callback — dipanggil scheduler tiap period_ms
+ * Task callback - dipanggil scheduler tiap period_ms
  * ============================================================ */
 static void sensor_task(void *arg)
 {
@@ -83,7 +83,7 @@ static void sensor_log_stats(void)
 }
 
 /* ============================================================
- * Deskripsi modul — daftarkan di main.c
+ * Deskripsi modul - daftarkan di main.c
  * ============================================================ */
 const raf_module_t sensor_module = {
     .name     = "sensor",

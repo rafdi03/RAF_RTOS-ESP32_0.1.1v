@@ -1,7 +1,7 @@
 /*
  * raf_app.c
  *
- *  RAF App — Generic Module Registration Implementation
+ *  RAF App - Generic Module Registration Implementation
  *  Created on: 30 Sept 2026
  *      Author: Rafdi
  */
@@ -104,7 +104,7 @@ esp_err_t raf_app_register_modules_ex(const raf_module_t *modules, size_t count,
                          modules[i].name);
                 return err;
             }
-            /* Optional module gagal — lanjut */
+            /* Optional module gagal - lanjut */
         }
 
         if (registered_out) (*registered_out)++;

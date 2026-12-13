@@ -1,13 +1,20 @@
-// main/app_config.h  — SATU-SATUNYA FILE KONFIGURASI
+// main/app_config.h  - SATU-SATUNYA FILE KONFIGURASI
 //
 // Semua credential, pin, perioda, dan threshold ada di sini.
 // Framework (components/raf_*) TIDAK boleh meng-include file ini.
 // main.c yang membaca file ini lalu mengisi struct raf_com_cfg_t.
 //
+// PENTING:
+//   - File ini WAJIB ASCII murni (tanpa em dash, bintang, omega, dsb).
+//     Karakter non-ASCII membuat idf.py crash di console Windows cp1252
+//     saat mencetak baris error compiler.
+//   - Jangan pakai fitur editor "convert to uppercase". Preprocessor
+//     C case-sensitive: #DEFINE / #IF / 0X27 invalid.
+//
 // CATATAN HARDWARE:
-//   - GPIO 4  (relay)  : pull-down 10kΩ ke GND WAJIB, supaya relay OFF saat boot
-//   - GPIO 5  (UART RX): strapping pin, pull-up 10kΩ WAJIB
-//   - I2C SDA/SCL      : pull-up 4.7kΩ ke 3V3
+//   - GPIO 4  (relay)  : pull-down 10k ohm ke GND WAJIB, relay OFF saat boot
+//   - GPIO 5  (UART RX): strapping pin, pull-up 10k ohm WAJIB
+//   - I2C SDA/SCL      : pull-up 4.7k ohm ke 3V3
 //   - Gunakan modul relay dengan optocoupler, bukan coil langsung
 
 #pragma once
@@ -15,7 +22,7 @@
 // ============ TARGET BOARD ============
 // v1.0 default: ESP32-WROOM-32.
 // Untuk WROVER (PSRAM memakai GPIO 16/17) aktifkan APP_BOARD_WROVER;
-// pin LCD otomatis pindah ke 21/22. Jangan biarkan ini jadi asumsi diam-diam.
+// pin LCD otomatis pindah ke 21/22.
 // #define APP_BOARD_WROVER
 
 // ============ IDENTITAS DEVICE ============
@@ -24,8 +31,8 @@
 #define APP_FW_VERSION             "1.0.0"
 
 // ============ WIFI (STA) ============
-#define APP_WIFI_SSID              "NamaAP_Pabrik"
-#define APP_WIFI_PASSWORD          "passwordAP"
+#define APP_WIFI_SSID              "RUMAH KITA 4G"
+#define APP_WIFI_PASSWORD          "EKAGUNAPUTRA03"
 #define APP_WIFI_RETRY_MAX         20
 #define APP_WIFI_RETRY_DELAY_MS    2000
 
@@ -38,7 +45,7 @@
 #define APP_MQTT_LWT_OFFLINE       "0"
 #define APP_MQTT_LWT_ONLINE        "1"
 
-// Topik — skema tetap supaya dashboard tinggal subscribe
+// Topik - skema tetap supaya dashboard tinggal subscribe
 #define APP_TOPIC_PREFIX           "device/" APP_DEVICE_ID
 #define APP_TOPIC_IMU              APP_TOPIC_PREFIX "/imu"
 #define APP_TOPIC_RELAY            APP_TOPIC_PREFIX "/relay/state"
@@ -46,7 +53,7 @@
 #define APP_TOPIC_CMD_RELAY        APP_TOPIC_PREFIX "/relay/cmd"
 #define APP_TOPIC_CMD_REBOOT       APP_TOPIC_PREFIX "/cmd/reboot"
 
-// ============ PIN — I2C BUS 0 (LCD) ============
+// ============ PIN - I2C BUS 0 (LCD) ============
 #if defined(APP_BOARD_WROVER)
 // WROVER: GPIO 16/17 dipakai PSRAM. LCD pindah ke 21/22.
 #define PIN_LCD_SDA                22
@@ -60,21 +67,21 @@
 #define LCD_COLS                   16
 #define LCD_ROWS                   2
 
-// ============ PIN — I2C BUS 1 (IMU) ============
+// ============ PIN - I2C BUS 1 (IMU) ============
 #define PIN_IMU_SDA                14
 #define PIN_IMU_SCL                27
 #define IMU_I2C_ADDR               0x68     // MPU6050 default
 
-// ============ PIN — UART ============
-#define PIN_UART_RX                5        // ★ pull-up 10kΩ wajib (strapping)
+// ============ PIN - UART ============
+#define PIN_UART_RX                5        // pull-up 10k ohm wajib (strapping)
 #define PIN_UART_TX                18
 #define UART_PORT_NUM              1
 #define UART_BAUD                  115200
 
-// ============ PIN — RELAY (TUNGGAL) ============
+// ============ PIN - RELAY (TUNGGAL) ============
 #define PIN_RELAY                  4
 #define RELAY_ACTIVE_LEVEL         1        // 1=active-high, 0=active-low
-                                            // ★ WAJIB pull-down 10kΩ ke GND
+                                            // wajib pull-down 10k ohm ke GND
 
 // ============ PERIODA TASK (ms) ============
 #define PERIOD_IMU_MS              100

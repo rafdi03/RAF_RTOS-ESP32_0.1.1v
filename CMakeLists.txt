@@ -17,6 +17,19 @@ set(COMPONENTS
     raf_com
 )
 
+# Di Windows, beberapa instalasi git (mis. paket scoop minimal) tidak punya
+# `git submodule`. IDF memanggilnya saat configure dan mencetak error palsu.
+# Jika GIT_EXECUTABLE belum diset, arahkan ke Git for Windows standar.
+if(WIN32 AND NOT DEFINED GIT_EXECUTABLE)
+    foreach(_raf_git "C:/Program Files/Git/cmd/git.exe" "C:/Program Files/Git/bin/git.exe")
+        if(EXISTS "${_raf_git}")
+            set(GIT_EXECUTABLE "${_raf_git}" CACHE FILEPATH "Git executable")
+            break()
+        endif()
+    endforeach()
+endif()
+
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-idf_build_set_property(MINIMAL_BUILD ON)
+# CATATAN: jangan set MINIMAL_BUILD saat COMPONENTS sudah didefinisikan.
+# IDF akan mengabaikannya dan mencetak warning.
 project(raf-framework)

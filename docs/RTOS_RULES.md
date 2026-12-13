@@ -71,6 +71,19 @@ esp_wifi WIFI_EVENT_STA_DISCONNECTED
 
 ---
 
+## Aturan File Sumber
+
+Bukan aturan RTOS, tapi sudah terbukti menggagalkan build:
+
+| # | Aturan | Kasus nyata |
+|---|---|---|
+| **S1** | Semua `.c/.h` **ASCII murni**. Jangan pakai `—`, `★`, `Ω`, `µ`, `→` | `idf.py` crash `UnicodeEncodeError: 'charmap'` di console cp1252 saat mencetak baris error compiler |
+| **S2** | Jangan pernah menjalankan "convert to uppercase" pada file sumber | `#define` jadi `#DEFINE`, `0x27` jadi `0X27`, `2.5f` jadi `2.5F` — semuanya invalid |
+| **S3** | Komentar boleh Indonesia, tapi tanpa karakter unicode | Sama dengan S1 |
+| **S4** | Menambah file `.c` di `raf_com/src/` wajib menambah baris di `CMakeLists.txt` | `SRCS` eksplisit; kalau lupa → `undefined reference` |
+
+---
+
 ## Aturan Hardware (dari Fase 0)
 
 | Item | Wajib |

@@ -1,7 +1,7 @@
 /*
  * raf_com_types.h
  *
- *  RAF Com — Tipe & Konfigurasi Publik
+ *  RAF Com - Tipe & Konfigurasi Publik
  *
  *  PENTING: file ini TIDAK boleh meng-include app_config.h.
  *  Aplikasi yang mengisi raf_com_cfg_t; framework tetap generic.
@@ -53,7 +53,7 @@ typedef enum {
 } raf_com_state_t;
 
 /* ============================================================
- * Event — dipakai event bus (Fase 2a)
+ * Event - dipakai event bus (Fase 2a)
  *
  * RAF_EV_MAX adalah sentinel internal (stop task), bukan event publik.
  * ============================================================ */
@@ -72,7 +72,7 @@ typedef enum {
 } raf_com_event_t;
 
 /* ============================================================
- * Konfigurasi — diisi main.c dari app_config.h
+ * Konfigurasi - diisi main.c dari app_config.h
  * ============================================================ */
 typedef struct {
     const char *device_id;
@@ -104,7 +104,7 @@ typedef struct {
 } raf_com_cfg_t;
 
 /* ============================================================
- * Status snapshot — untuk troubleshoot & HTTP /status
+ * Status snapshot - untuk troubleshoot & HTTP /status
  * ============================================================ */
 typedef struct {
     raf_com_state_t state;
@@ -152,7 +152,7 @@ raf_com_state_t raf_com_get_state(void);
 raf_com_status_t raf_com_get_status(void);
 
 /**
- * @brief Konfigurasi aktif — HANYA BACA.
+ * @brief Konfigurasi aktif - HANYA BACA.
  *
  * Return NULL bila belum init / error. Jangan simpan pointer ini untuk
  * ditulis; gunakan raf_com_get_config_copy() bila butuh salinan.

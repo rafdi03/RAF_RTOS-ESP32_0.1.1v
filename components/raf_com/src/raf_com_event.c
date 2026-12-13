@@ -1,7 +1,7 @@
 /*
  * raf_com_event.c
  *
- *  RAF Com — Event Bus (Fase 2a), desain B1:
+ *  RAF Com - Event Bus (Fase 2a), desain B1:
  *  satu queue + satu task dispatcher, subscriber berurutan.
  *
  *  Yang dijaga di sini:
@@ -53,7 +53,7 @@ static raf_com_event_stats_t s_stats;
 static event_sub_t           s_subs[RAF_COM_EVENT_MAX_SUBSCRIBERS];
 
 /* ============================================================
- * Helper — WAJIB dipanggil saat critical section dipegang
+ * Helper - WAJIB dipanggil saat critical section dipegang
  * ============================================================ */
 static void recent_store_locked(const raf_com_event_msg_t *msg)
 {
@@ -116,7 +116,7 @@ static void event_task(void *arg)
         if (slow_n != 0 && (slow_n <= 5 || (slow_n % 100) == 0)) {
             ESP_LOGW(TAG,
                      "subscriber lambat: %lu us (batas %d us), event=%s, "
-                     "total=%lu — callback WAJIB < batas (B1)",
+                     "total=%lu - callback WAJIB < batas (B1)",
                      (unsigned long)dur_us,
                      (int)RAF_COM_EVENT_SLOW_CB_US,
                      raf_com_event_name(msg.type),
@@ -230,7 +230,7 @@ esp_err_t raf_com_event_stop(void)
         vTaskDelay(pdMS_TO_TICKS(10));
     }
 
-    ESP_LOGE(TAG, "stop: task tidak berhenti dalam 1 s — dipaksa");
+    ESP_LOGE(TAG, "stop: task tidak berhenti dalam 1 s - dipaksa");
     vTaskDelete(task);
 
     portENTER_CRITICAL(&s_mux);
@@ -349,7 +349,7 @@ esp_err_t raf_com_event_subscribe(raf_com_event_t type,
         return ESP_ERR_INVALID_ARG;
     }
     if (s_running) {
-        ESP_LOGE(TAG, "subscribe setelah start — tidak diizinkan");
+        ESP_LOGE(TAG, "subscribe setelah start - tidak diizinkan");
         return ESP_ERR_INVALID_STATE;
     }
 

@@ -1,7 +1,7 @@
 /*
  * raf_com.c
  *
- *  RAF Com — Lifecycle
+ *  RAF Com - Lifecycle
  *
  *  Fase 1 : validasi config, simpan config, status snapshot.
  *  Fase 2a: event bus (queue + task dispatcher) ikut hidup di start().
@@ -119,7 +119,7 @@ esp_err_t raf_com_init(const raf_com_cfg_t *cfg)
     s_init_time_us = esp_timer_get_time();
     s_state        = RAF_COM_STATE_INITIALIZED;
 
-    ESP_LOGI(TAG, "init OK — device='%s' model='%s' fw='%s'",
+    ESP_LOGI(TAG, "init OK - device='%s' model='%s' fw='%s'",
              s_cfg.device_id,
              (s_cfg.device_model != NULL) ? s_cfg.device_model : "-",
              (s_cfg.fw_version != NULL) ? s_cfg.fw_version : "-");
@@ -144,7 +144,7 @@ esp_err_t raf_com_start(void)
 
     s_state = RAF_COM_STATE_RUNNING;
 
-    ESP_LOGI(TAG, "start OK — state RUNNING (event bus aktif)");
+    ESP_LOGI(TAG, "start OK - state RUNNING (event bus aktif)");
     return ESP_OK;
 }
 
@@ -170,7 +170,7 @@ esp_err_t raf_com_stop(void)
 
     /* Mutex sengaja TIDAK dihapus: STOPPED terminal di v1.0, dan
      * menghindari race dengan pembaca status yang masih berjalan. */
-    ESP_LOGI(TAG, "stop OK — state STOPPED (terminal di v1.0)");
+    ESP_LOGI(TAG, "stop OK - state STOPPED (terminal di v1.0)");
     return ESP_OK;
 }
 

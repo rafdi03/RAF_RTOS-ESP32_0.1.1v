@@ -1,12 +1,12 @@
 /*
  * raf_com_event.h
  *
- *  RAF Com — Event Bus (Fase 2a)
+ *  RAF Com - Event Bus (Fase 2a)
  *
- *  Desain: B1 — SATU queue, SATU consumer task, subscriber dipanggil
+ *  Desain: B1 - SATU queue, SATU consumer task, subscriber dipanggil
  *  berurutan. Ini disengaja: sederhana, deterministik, cukup untuk v1.0.
  *
- *  ATURAN SUBSCRIBER (WAJIB — B1):
+ *  ATURAN SUBSCRIBER (WAJIB - B1):
  *   1. Callback TIDAK BOLEH block:
  *        - tidak ada vTaskDelay / vTaskDelayUntil
  *        - tidak ada xQueueReceive/xSemaphoreTake dengan timeout > 0
@@ -18,7 +18,7 @@
  *   4. Tugas callback HANYA: set flag, xEventGroupSetBits, xQueueSend
  *      timeout 0 ke queue modul sendiri, atau update counter.
  *   5. Kerja berat (JSON, parsing, MQTT, LCD) dikirim ke queue modul
- *      lalu diproses di task modul itu — bukan di callback.
+ *      lalu diproses di task modul itu - bukan di callback.
  *
  *  ALUR YANG BENAR (contoh WiFi, Fase 2b):
  *    esp_wifi event handler (task IDF)

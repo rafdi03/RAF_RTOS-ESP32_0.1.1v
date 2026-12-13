@@ -1,7 +1,7 @@
 /*
  * main.c
  *
- *  RAF Framework — Contoh Aplikasi Minimal
+ *  RAF Framework - Contoh Aplikasi Minimal
  *
  *  Menunjukkan pola wajib:
  *     raf_init() -> raf_app_register_modules() -> raf_start()
@@ -127,7 +127,7 @@ static void monitor_task(void *arg)
 }
 
 /* ============================================================
- * Tabel modul — urutan = urutan init
+ * Tabel modul - urutan = urutan init
  * ============================================================ */
 static const raf_module_t s_modules[] = {
     {
@@ -178,7 +178,7 @@ static const raf_module_t s_modules[] = {
 };
 
 /* ============================================================
- * SELF-TEST — dijalankan hanya bila flag di app_config.h = 1.
+ * SELF-TEST - dijalankan hanya bila flag di app_config.h = 1.
  * Aman: config invalid TIDAK mengubah state (kontrak Fase 1).
  * ============================================================ */
 #if APP_ENABLE_INIT_SELFTEST
@@ -340,6 +340,6 @@ void app_main(void)
     selftest_run();
 #endif
 
-    ESP_LOGI(TAG, "RAF running — %u task aktif",
+    ESP_LOGI(TAG, "RAF running - %u task aktif",
              (unsigned)raf_get_task_count());
 }
