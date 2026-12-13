@@ -1,0 +1,244 @@
+/*
+ * raf_com.c
+ *
+ *  RAF Com — Lifecycle
+ *
+ *  Fase 1 : validasi config, simpan config, status snapshot.
+ *  Fase 2a: event bus (queue + task dispatcher) ikut hidup di start().
+ *
+ *  Yang BELUM ada (fase berikutnya):
+ *    - Fase 2b: WiFi STA
+ *    - Fase 2c: netmgr (pemilik tunggal state koneksi)
+ *    - Fase 3 : MQTT, offline buffer, command dispatcher, health
+ *    - Fase 6 : HTTP diagnostic
+ *
+ *  Catatan desain:
+ *    - raf_com_stop() sengaja INDEPENDEN dari raf_stop() (raf_core).
+ *      Tidak ada lifecycle framework yang saling bergantung sebelum
+ *      keduanya teruji di hardware.
+ */
+
+#include "raf_com.h"
+
+#include <string.h>
+
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+
+#include "raf_com_event.h"
+
+static const char *TAG = "RAF_COM";
+
+static raf_com_cfg_t           s_cfg;
+static volatile raf_com_state_t s_state = RAF_COM_STATE_UNINITIALIZED;
+static SemaphoreHandle_t       s_lock        = NULL;
+static int64_t                 s_init_time_us = 0;
+
+/* ============================================================
+ * Validation
+ * ============================================================ */
+static bool raf_com_str_valid(const char *s)
+{
+    return (s != NULL) && (s[0] != '\0');
+}
+
+static esp_err_t raf_com_validate(const raf_com_cfg_t *cfg)
+{
+    if (cfg == NULL) {
+        ESP_LOGE(TAG, "cfg NULL");
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!raf_com_str_valid(cfg->device_id)) {
+        ESP_LOGE(TAG, "device_id kosong");
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!raf_com_str_valid(cfg->wifi.ssid)) {
+        ESP_LOGE(TAG, "wifi.ssid kosong");
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (cfg->wifi.retry_max < 0 || cfg->wifi.retry_delay_ms < 0) {
+        ESP_LOGE(TAG, "wifi retry negatif");
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!raf_com_str_valid(cfg->mqtt.uri)) {
+        ESP_LOGE(TAG, "mqtt.uri kosong");
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (cfg->mqtt.keepalive_s <= 0) {
+        ESP_LOGE(TAG, "mqtt.keepalive_s harus > 0");
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (cfg->buffer.buffer_bytes == 0) {
+        ESP_LOGE(TAG, "buffer.buffer_bytes = 0");
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (cfg->buffer.cmd_queue_depth <= 0) {
+        ESP_LOGE(TAG, "buffer.cmd_queue_depth harus > 0");
+        return ESP_ERR_INVALID_ARG;
+    }
+    return ESP_OK;
+}
+
+/* ============================================================
+ * Lifecycle
+ * ============================================================ */
+
+esp_err_t raf_com_init(const raf_com_cfg_t *cfg)
+{
+    if (s_state != RAF_COM_STATE_UNINITIALIZED) {
+        ESP_LOGE(TAG, "raf_com_init: state %d != UNINITIALIZED", (int)s_state);
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    esp_err_t err = raf_com_validate(cfg);
+    if (err != ESP_OK) {
+        /* State TETAP UNINITIALIZED: pemanggil boleh perbaiki config
+         * lalu memanggil init lagi. Lihat kontrak di raf_com_types.h. */
+        return err;
+    }
+
+    s_lock = xSemaphoreCreateMutex();
+    if (s_lock == NULL) {
+        ESP_LOGE(TAG, "gagal membuat mutex");
+        s_state = RAF_COM_STATE_ERROR;
+        return ESP_ERR_NO_MEM;
+    }
+
+    err = raf_com_event_init();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "event bus init gagal: %s", esp_err_to_name(err));
+        vSemaphoreDelete(s_lock);
+        s_lock  = NULL;
+        s_state = RAF_COM_STATE_ERROR;
+        return err;
+    }
+
+    memcpy(&s_cfg, cfg, sizeof(s_cfg));
+    s_init_time_us = esp_timer_get_time();
+    s_state        = RAF_COM_STATE_INITIALIZED;
+
+    ESP_LOGI(TAG, "init OK — device='%s' model='%s' fw='%s'",
+             s_cfg.device_id,
+             (s_cfg.device_model != NULL) ? s_cfg.device_model : "-",
+             (s_cfg.fw_version != NULL) ? s_cfg.fw_version : "-");
+    ESP_LOGI(TAG, "init: event bus siap; WiFi/MQTT menyusul (Fase 2b/3)");
+
+    return ESP_OK;
+}
+
+esp_err_t raf_com_start(void)
+{
+    if (s_state != RAF_COM_STATE_INITIALIZED) {
+        ESP_LOGE(TAG, "raf_com_start: state %d != INITIALIZED", (int)s_state);
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    const esp_err_t err = raf_com_event_start();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "raf_com_start: event bus gagal: %s",
+                 esp_err_to_name(err));
+        return err;
+    }
+
+    s_state = RAF_COM_STATE_RUNNING;
+
+    ESP_LOGI(TAG, "start OK — state RUNNING (event bus aktif)");
+    return ESP_OK;
+}
+
+esp_err_t raf_com_stop(void)
+{
+    if (s_state != RAF_COM_STATE_RUNNING &&
+        s_state != RAF_COM_STATE_INITIALIZED) {
+        ESP_LOGE(TAG, "raf_com_stop: state %d tidak bisa di-stop", (int)s_state);
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    /* Hentikan task dulu, baru lepas queue. */
+    const esp_err_t err = raf_com_event_stop();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "raf_com_stop: event stop gagal: %s",
+                 esp_err_to_name(err));
+        return err;
+    }
+
+    (void)raf_com_event_deinit();
+
+    s_state = RAF_COM_STATE_STOPPED;
+
+    /* Mutex sengaja TIDAK dihapus: STOPPED terminal di v1.0, dan
+     * menghindari race dengan pembaca status yang masih berjalan. */
+    ESP_LOGI(TAG, "stop OK — state STOPPED (terminal di v1.0)");
+    return ESP_OK;
+}
+
+/* ============================================================
+ * Status
+ * ============================================================ */
+
+raf_com_state_t raf_com_get_state(void)
+{
+    return s_state;
+}
+
+raf_com_status_t raf_com_get_status(void)
+{
+    raf_com_status_t st;
+    memset(&st, 0, sizeof(st));
+
+    if (s_lock != NULL) {
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+    }
+
+    st.state = s_state;
+
+    if (s_cfg.device_id != NULL) {
+        strncpy(st.device_id, s_cfg.device_id, sizeof(st.device_id) - 1);
+    }
+    if (s_cfg.fw_version != NULL) {
+        strncpy(st.fw_version, s_cfg.fw_version, sizeof(st.fw_version) - 1);
+    }
+
+    if (s_init_time_us > 0) {
+        st.uptime_s = (uint32_t)((esp_timer_get_time() - s_init_time_us) /
+                                 1000000LL);
+    }
+
+    if (s_lock != NULL) {
+        xSemaphoreGive(s_lock);
+    }
+
+    return st;
+}
+
+const raf_com_cfg_t *raf_com_get_config(void)
+{
+    if (s_state != RAF_COM_STATE_INITIALIZED &&
+        s_state != RAF_COM_STATE_RUNNING) {
+        return NULL;
+    }
+    return &s_cfg;
+}
+
+esp_err_t raf_com_get_config_copy(raf_com_cfg_t *out)
+{
+    if (out == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (s_state != RAF_COM_STATE_INITIALIZED &&
+        s_state != RAF_COM_STATE_RUNNING) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    if (s_lock != NULL) {
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+    }
+    memcpy(out, &s_cfg, sizeof(*out));
+    if (s_lock != NULL) {
+        xSemaphoreGive(s_lock);
+    }
+
+    return ESP_OK;
+}

@@ -1,0 +1,11 @@
+idf_component_register(
+    SRCS
+        "src/raf_kalman.c"
+        "src/raf_ringbuf.c"
+    INCLUDE_DIRS
+        "include"
+    REQUIRES
+        esp_ringbuf
+        esp_rom
+        freertos
+)	

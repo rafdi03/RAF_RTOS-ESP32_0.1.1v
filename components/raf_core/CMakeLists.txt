@@ -1,0 +1,10 @@
+idf_component_register(
+    SRCS
+        "src/raf_scheduler.c"
+    INCLUDE_DIRS
+        "include"
+    REQUIRES
+        esp_timer
+        esp_system          
+        freertos
+)
