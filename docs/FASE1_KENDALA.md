@@ -16,6 +16,7 @@ Terakhir diperbarui: 13 Des 2026 (setelah Fase 2b WiFi + 2c NetMgr + Fase 3b buf
 | `raf_com_wifi.c` + `raf_com_netmgr.c` ikut dikompilasi & dilink | build sukses, 0 warning |
 | `raf_com_buffer.c` + `raf_com_cmd.c` ikut dikompilasi & dilink | build sukses, 0 warning |
 | `raf_com_mqtt.c` + `raf_com_mqtt.h` ikut dikompilasi & dilink | build sukses, 0 warning |
+| `raf_com_health.c` + `raf_com_health.h` ikut dikompilasi & dilink | build sukses, 0 warning |
 | Sink buffer (mqtt) + subscribe fn cmd (mqtt) | sink = `raf_com_mqtt_publish_now`, subscribe fn = `raf_com_mqtt_subscribe` |
 | Selftest buffer + command (`APP_ENABLE_COM_SELFTEST 1`) di QEMU | `HASIL: LULUS`: overflow membuang item tertua, payload terlalu panjang ditolak, flush memanggil sink 15/15, command handler terpanggil 1/1 |
 | Ukuran binary & sisa partisi | `idf.py size` (lihat laporan Fase 2b/2c/3b/3c/3a) |
@@ -128,3 +129,19 @@ waktu boot (~1,5 detik) dan memicu warning yang disengaja.
   event pertama (cold start). Ukur ulang di hardware sebelum menyimpulkan
   pelanggaran B1.
 
+## 7. Gate sebelum Fase 4
+
+Fase 4 (relay/IMU/LCD/UART) tidak boleh dimulai sebelum ketiga
+berikut lulus di hardware:
+
+- [ ] Boot -> `RAF_WIFI: got IP` < 10 detik
+- [ ] Boot -> `RAF_NETMGR: NET_UP` < 15 detik
+- [ ] Boot -> `RAF_MQTT: connected (n=1)` < 20 detik
+- [ ] Laptop subscribe `device/<id>/#` lihat `online 1`
+- [ ] Publish 1 Hz 10 menit dari device -> laptop terima semua tanpa drop
+- [ ] Cabut router -> `MQTT_DISCONNECTED` -> buffer > 0 -> pasang -> flush sukses
+- [ ] Command dari laptop ter-dispatch (handler dummy OK)
+- [ ] 1 jam tanpa reboot/WDT
+
+Catatan: bagian "Sudah terbukti (tanpa hardware)" di atas sudah
+menambah `raf_com_health.c` (build sukses, 0 warning).

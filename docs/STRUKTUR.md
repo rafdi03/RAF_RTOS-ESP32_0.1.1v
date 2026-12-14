@@ -256,7 +256,8 @@ components/raf_com/
 │   ├── raf_com_netmgr.h         # pemilik tunggal state koneksi
 │   ├── raf_com_buffer.h         # offline buffer + sink transport
 │   ├── raf_com_cmd.h            # command dispatcher + subscribe fn
-│   └── raf_com_mqtt.h           # MQTT transport (sink buffer, subscribe cmd)
+│   ├── raf_com_mqtt.h           # MQTT transport (sink buffer, subscribe cmd)
+│   └── raf_com_health.h        # health beacon (snapshot JSON tiap N ms)
 └── src/
     ├── raf_com.c                # lifecycle + validasi + status + raf_com_publish
     ├── raf_com_event.c          # queue 64, task dispatcher, recent 256
@@ -264,7 +265,8 @@ components/raf_com/
     ├── raf_com_netmgr.c         # task state machine + backoff
     ├── raf_com_buffer.c         # queue entri tetap + task flush
     ├── raf_com_cmd.c            # queue perintah + task dispatcher
-    └── raf_com_mqtt.c           # esp_mqtt client, LWT, event -> buffer/cmd
+    ├── raf_com_mqtt.c           # esp_mqtt client, LWT, event -> buffer/cmd
+    └── raf_com_health.c        # task snapshot JSON (Fase 3d)
 ```
 
 Yang sudah berfungsi:
@@ -275,7 +277,7 @@ Yang sudah berfungsi:
 - `raf_com_start()` — event bus → buffer → cmd → WiFi `esp_wifi_start()` →
   netmgr → MQTT client (hanya bila WiFi aktif). Kegagalan driver tidak mengubah state (tetap
   `INITIALIZED`, boleh retry).
-- `raf_com_stop()` — netmgr → WiFi → MQTT → cmd → buffer → event bus → lepas
+- `raf_com_stop()` - netmgr -> WiFi -> MQTT -> cmd -> buffer -> health -> event bus -> lepas resource; `STOPPED` (terminal), independen dari `raf_stop()`.
   resource; `STOPPED` (terminal), independen dari `raf_stop()`.
 - `raf_com_get_state()` / `raf_com_get_status()` — snapshot aman;
   `wifi_connected` dari status driver, `buffer_count` dari isi queue.
@@ -293,6 +295,10 @@ Yang sudah berfungsi:
   `RAF_EV_MQTT_DISCONNECTED`.
 - `raf_com_publish(topic, data, qos)` — publish ke MQTT; kalau MQTT belum
   terhubung, item masuk offline buffer (fallback).
+- `raf_com_health_*` — task `raf_health` mempublikasikan JSON snapshot
+  (uptime, heap, RSSI, koneksi WiFi/MQTT, count buffer/command, last_error)
+  ke topik dari config `raf_com_cfg_t.health`; warning heap rendah memicu
+  event `RAF_EV_HEALTH_WARN`.
 - `raf_com_event_recent()` / `_dump_recent()` / `_get_stats()` — diagnosa.
 - `raf_com_wifi_get_status()` — `connected`, `rssi`, jumlah connect/disconnect,
   reason terakhir.

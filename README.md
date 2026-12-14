@@ -239,7 +239,7 @@ Utils (`raf_utils`): lihat `components/raf_utils/include/raf_ringbuf.h` dan
 | `raf_core` | Siap (scheduler, statistik, WDT, stop/restart) |
 | `raf_app` | Siap (registry modul generik) |
 | `raf_utils` | Siap (ring buffer, CRC, Kalman) |
-| `raf_com` | **Fase 3a** — config, event bus, WiFi STA, netmgr (backoff 2-60 s), offline buffer (3b), command dispatcher (3c), MQTT transport (3a) aktif. Health (3d), Fase 4, soak menyusul. Kode lama di `legacy/raf_com_legacy` (tidak dibuilt). |
+| `raf_com` | **Fase 3a + 3d** — config, event bus, WiFi STA, netmgr (backoff 2-60 s), offline buffer (3b), command dispatcher (3c), MQTT transport (3a) aktif. Health (3d), Fase 4, soak menyusul. Kode lama di `legacy/raf_com_legacy` (tidak dibuilt). |
 
 ## Catatan OTA
 

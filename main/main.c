@@ -58,6 +58,12 @@ static const raf_com_cfg_t s_com_cfg = {
         .ttl_ms          = BUFFER_TTL_MS,
         .cmd_queue_depth = CMD_QUEUE_DEPTH,
     },
+    .health = {
+        .topic           = APP_TOPIC_HEALTH,
+        .qos             = 0,
+        .period_ms       = PERIOD_HEALTH_MS,
+        .warn_heap_bytes = APP_HEAP_MIN_WARN_BYTES,
+    },
 };
 
 /* ============================================================

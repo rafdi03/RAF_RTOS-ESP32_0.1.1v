@@ -86,6 +86,10 @@ static esp_err_t raf_com_validate(const raf_com_cfg_t *cfg)
         ESP_LOGE(TAG, "buffer.cmd_queue_depth harus > 0");
         return ESP_ERR_INVALID_ARG;
     }
+    if (!raf_com_str_valid(cfg->health.topic)) {
+        ESP_LOGE(TAG, "health.topic kosong");
+        return ESP_ERR_INVALID_ARG;
+    }
     return ESP_OK;
 }
 
@@ -266,6 +270,21 @@ esp_err_t raf_com_start(void)
         }
     }
 
+    /* Fase 3d: health beacon task. */
+    err = raf_com_health_start();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "raf_com_start: health gagal: %s",
+                 esp_err_to_name(err));
+        (void)raf_com_health_stop();
+        (void)raf_com_mqtt_stop();
+        (void)raf_com_cmd_stop();
+        (void)raf_com_buffer_stop();
+        (void)raf_com_wifi_stop();
+        (void)raf_com_netmgr_stop();
+        (void)raf_com_event_stop();
+        return err;
+    }
+
     s_state = RAF_COM_STATE_RUNNING;
 
     ESP_LOGI(TAG, "start OK - state RUNNING (%s)",
@@ -297,6 +316,7 @@ esp_err_t raf_com_stop(void)
     (void)raf_com_mqtt_stop();
     (void)raf_com_cmd_stop();
     (void)raf_com_buffer_stop();
+    (void)raf_com_health_stop();
 
     const esp_err_t err = raf_com_event_stop();
     if (err != ESP_OK) {

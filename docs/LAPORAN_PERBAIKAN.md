@@ -791,3 +791,58 @@ Beberapa signature dari proposal awal perlu disesuaikan dengan kode 3b/3c:
 
 Fase 3d (health beacon), Fase 4 (relay/IMU/LCD/UART), Fase 5 (soak).
 Sebelum flash ke broker publik, `APP_DEVICE_ID` perlu suffix unik.
+
+---
+
+## 38. Yang ditambahkan
+
+| File | Isi |
+|---|---|
+| `include/raf_com_health.h` | `raf_com_health_t`, `raf_com_health_start/stop/get` |
+| `src/raf_com_health.c` | task `raf_health` (stack 3072, prio 2) yang mempublikasikan JSON snapshot tiap `cfg->health.period_ms` |
+| `raf_com_types.h` | field `health` di `raf_com_cfg_t`: topic, qos, period_ms, warn_heap_bytes |
+| `main/main.c` | mapping dari `APP_TOPIC_HEALTH`, `PERIOD_HEALTH_MS`, `APP_HEAP_MIN_WARN_BYTES` |
+| `raf_com.c` | start memanggil `raf_com_health_start()` (setelah mqtt), stop memanggil `raf_com_health_stop()` (setelah buffer_stop) |
+
+## 39. Desain
+
+- Snapshot diambil dari sumber otoritatif: status WiFi (`connected`, `rssi`,
+  `connect_count`), status MQTT (`connected`, `connect_count`),
+  status netmgr (`last_reason`), `esp_get_free_heap_size()` /
+  `esp_get_minimum_free_heap_size()`, `raf_com_buffer_count()`,
+  `raf_com_cmd_get_stats().dispatched`, uptime dari `esp_timer_get_time()`.
+- JSON dipublikasikan via `raf_com_publish()` (QoS dari config, default 0).
+  Kalau MQTT belum terhubung, item masuk offline buffer (fallback).
+- Bila `free_heap < warn_heap_bytes`, log warning + event
+  `RAF_EV_HEALTH_WARN` (nilai free heap).
+- Tidak ada subscriber event bus untuk health (counter berasal dari status
+  di snapshot). Komponen ini TIDAK meng-include `app_config.h`.
+
+## 40. Perubahan sdkconfig (optimasi)
+
+- `CONFIG_COMPILER_OPTIMIZATION_SIZE=y` (aktifkan -Os).
+- `CONFIG_COMPILER_OPTIMIZATION_DEBUG=n` (nonaktif).
+- `CONFIG_BOOTLOADER_LOG_LEVEL_WARN=y` (bukan INFO).
+
+## 41. Verifikasi
+
+- Build: **0 warning, 0 error**; 0 karakter non-ASCII di `.c`/`.h`.
+- Ukuran setelah -Os + health:
+
+| Tipe | Terpakai | Sisa | Total |
+|---|---|---|---|
+| DRAM | 47.063 B (26,04%) | 133.673 B | 180.736 B |
+| IRAM | 83.155 B (63,44%) | 47.917 B | 131.072 B |
+| Flash code | 610.252 B | - | - |
+| Flash data | 126.464 B | - | - |
+
+`raf-framework.bin` = 0xCC6A0 (~837 KB), sisa partisi aplikasi 20%
+(~210 KB). Ini mengikuti perkataan review: -Os menghemat ~65 KB dari
+paket 3a (902 KB -> 837 KB).
+
+## 42. Yang belum terbukti
+
+- Health JSON di laptop (butuh MQTT terhubung di hardware).
+- Stabilitas heap 1 jam.
+- Event `RAF_EV_HEALTH_WARN` (butuh heap kecil, tidak bisa dipicu
+  tanpa hardware).

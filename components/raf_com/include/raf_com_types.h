@@ -105,6 +105,13 @@ typedef struct {
         uint32_t    ttl_ms;
         int         cmd_queue_depth;
     } buffer;
+
+    struct {
+        const char *topic;      /* topik publish snapshot */
+        int         qos;        /* QoS publish */
+        uint32_t    period_ms;  /* interval task */
+        uint32_t    warn_heap_bytes; /* batas ambang warning heap */
+    } health;
 } raf_com_cfg_t;
 
 /* ============================================================

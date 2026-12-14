@@ -1,7 +1,7 @@
 # Rencana Restrukturisasi `raf_com`
 
 Status: **Fase 1 selesai, Fase 2a (event bus), 2b (WiFi), 2c (netmgr),
-Fase 3b (offline buffer), 3c (command dispatcher), 3a (MQTT transport)
+Fase 3b (offline buffer), 3c (command dispatcher), 3a (MQTT transport), 3d (health)
 selesai (13 Des 2026)** - component baru sudah dibuild, config tunggal sudah ada,
 `raf_com_init()` + `raf_com_start()` berfungsi, event bus non-blocking aktif
 (queue 64, subscriber 16, recent 256), WiFi STA hanya mem-publish event,

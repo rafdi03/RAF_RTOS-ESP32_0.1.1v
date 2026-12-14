@@ -16,6 +16,7 @@ idf_component_register(
         "src/raf_com_buffer.c"
         "src/raf_com_cmd.c"
         "src/raf_com_mqtt.c"
+        "src/raf_com_health.c"
     INCLUDE_DIRS "include"
     REQUIRES raf_core raf_utils
     PRIV_REQUIRES esp_wifi esp_event esp_netif mqtt nvs_flash esp_timer
