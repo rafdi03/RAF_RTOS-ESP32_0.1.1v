@@ -96,8 +96,10 @@ QEMU tidak mengemulasikan PHY WiFi: `esp_wifi_start()` akan berhenti di
 
 ## Konfigurasi — Satu File
 
-Semua credential, pin, perioda, dan threshold ada di **`main/app_config.h`**.
-Tidak ada file lain yang menyimpan konfigurasi aplikasi.
+Konfigurasi perangkat (pin, perioda, threshold, dan credential) ada di
+**`main/app_config.h`**. Nilai Wi-Fi di repository adalah placeholder; ganti
+secara lokal untuk perangkat Anda dan jangan commit credential yang sebenarnya.
+Periksa `git diff` sebelum push untuk memastikan tidak ada credential yang ikut.
 
 ```c
 // main/app_config.h

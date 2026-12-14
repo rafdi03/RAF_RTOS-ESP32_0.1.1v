@@ -33,9 +33,10 @@
 // ============ WIFI (STA) ============
 // 1 = WiFi aktif. Set 0 untuk uji QEMU / board tanpa RF: driver WiFi
 // tidak di-init sama sekali, sehingga tidak ada error PHY di emulator.
+// Ganti placeholder ini secara lokal; jangan commit kredensial WiFi asli.
 #define APP_ENABLE_WIFI            1
-#define APP_WIFI_SSID              "RUMAH KITA 4G"
-#define APP_WIFI_PASSWORD          "EKAGUNAPUTRA03"
+#define APP_WIFI_SSID              "YOUR_WIFI_SSID"
+#define APP_WIFI_PASSWORD          "YOUR_WIFI_PASSWORD"
 #define APP_WIFI_RETRY_MAX         20
 #define APP_WIFI_RETRY_DELAY_MS    2000
 
