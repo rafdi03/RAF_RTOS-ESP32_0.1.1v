@@ -85,6 +85,18 @@ QEMU tidak mengemulasikan PHY WiFi: `esp_wifi_start()` akan berhenti di
 `assert failed: esp_phy_enable`. Untuk uji boot di emulator, set
 `APP_ENABLE_WIFI 0` di `app_config.h`, lalu kembalikan ke `1` sebelum flash.
 
+### Verifikasi MQTT (broker publik EMQX)
+
+Broker publik `broker.emqx.io:1883` memerlukan kredensial default EMQX untuk
+subscribe yang andal (`-u emqx -P public`). Tanpa kredensial, `mosquitto_sub`
+bisa mendapat "All subscription requests were denied".
+
+```powershell
+& "C:\Program Files\Mosquitto\mosquitto_sub.exe" -h broker.emqx.io -p 1883 -u emqx -P public -t "device/<id>/#" -v
+```
+
+Ganti `<id>` dengan `APP_DEVICE_ID` (saat ini `esp32-dev-01-a1b2`).
+
 ### Aturan file sumber (penting)
 
 - **ASCII murni.** Jangan tulis `—`, `★`, `Ω`, `µ`, `→` di `.c/.h`. Karakter

@@ -11,7 +11,7 @@ log yang berserakan.
 | **R2** | Setiap modul punya queue **bounded** (`xQueueCreate(depth, size)`) | Queue tanpa batas = OOM saat burst data |
 | **R3** | Publish event: dari ISR pakai `xQueueSendFromISR`; dari task pakai timeout 0 | Tidak boleh block; event yang lambat lebih baik ketinggalan daripada memblokir pengirim |
 | **R4** | Satu pemilik state koneksi: **netmgr**. Modul lain hanya baca `raf_com_netmgr_get_status()` | Menghindari race dan dua sumber kebenaran |
-| **R5** | Prioritas: kontrol/sensor `RAF_PRIO_MID`, jaringan `RAF_PRIO_LOW`. Jangan membuat task prioritas > 23 | Task WiFi ESP-IDF berprioritas 23; task di atasnya bisa membuat WiFi kelaparan |
+| **R5** | Prioritas: kontrol/sensor `RAF_PRIO_MID`, jaringan `RAF_PRIO_LOW`. Task event bus (dispatcher `raf_evt`) memakai `RAF_PRIO_REALTIME` agar pengukuran callback B1 akurat (netmgr/buffer memakai `RAF_PRIO_MID`). Jangan membuat task prioritas > 23 | Task WiFi ESP-IDF berprioritas 23; task di atasnya bisa membuat WiFi kelaparan |
 | **R6** | Stack: ukur di hardware, sisakan **minimal 30% headroom** (`stack_high_water` dari `raf_task_get_stats`) | 2048 byte cukup untuk task sederhana, tidak untuk JSON/`snprintf` |
 | **R7** | Task yang loop sendiri wajib feed WDT, atau lebih baik didaftarkan ke `raf_core` (otomatis feed) | Task di luar `raf_core` tidak dilindungi dan tidak di-feed |
 | **R8** | Health task cek heap tiap 30 s; log warning bila `free_heap < APP_HEAP_MIN_WARN_BYTES` | Deteksi dini kebocoran memori |

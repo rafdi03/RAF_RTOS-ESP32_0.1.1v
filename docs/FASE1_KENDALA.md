@@ -3,7 +3,7 @@
 Dokumen ini mencatat **secara eksplisit** apa yang sudah terbukti dan apa yang
 belum, supaya saat board datang tinggal eksekusi checklist — bukan mengingat-ingat.
 
-Terakhir diperbarui: 13 Des 2026 (setelah Fase 2b WiFi + 2c NetMgr + Fase 3b buffer + 3c cmd + 3a MQTT).
+Terakhir diperbarui: 2026-12-14 (setelah Fase 3d health, fix MQTT broker/cred, flash 4MB, event prio 5).
 
 ---
 
@@ -17,6 +17,9 @@ Terakhir diperbarui: 13 Des 2026 (setelah Fase 2b WiFi + 2c NetMgr + Fase 3b buf
 | `raf_com_buffer.c` + `raf_com_cmd.c` ikut dikompilasi & dilink | build sukses, 0 warning |
 | `raf_com_mqtt.c` + `raf_com_mqtt.h` ikut dikompilasi & dilink | build sukses, 0 warning |
 | `raf_com_health.c` + `raf_com_health.h` ikut dikompilasi & dilink | build sukses, 0 warning |
+| Flash 4MB + partition single app large | `CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y`, `CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y`; build: app 0xcc6c0 B, partisi 0x177000 B (45% free) |
+| Event bus dispatcher di prio 5 (di atas worker) | `raf_com_event.c` pakai `RAF_PRIO_REALTIME`; log: `dispatcher aktif (prio=5)` |
+| MQTT kredensial EMQX (`emqx`/`public`) di config | `APP_MQTT_USER/PASS` diisi; `mosquitto_sub` tanpa kredensial ditolak broker (`All subscription requests were denied`), dengan kredensial konek OK |
 | Sink buffer (mqtt) + subscribe fn cmd (mqtt) | sink = `raf_com_mqtt_publish_now`, subscribe fn = `raf_com_mqtt_subscribe` |
 | Selftest buffer + command (`APP_ENABLE_COM_SELFTEST 1`) di QEMU | `HASIL: LULUS`: overflow membuang item tertua, payload terlalu panjang ditolak, flush memanggil sink 15/15, command handler terpanggil 1/1 |
 | Ukuran binary & sisa partisi | `idf.py size` (lihat laporan Fase 2b/2c/3b/3c/3a) |
@@ -63,14 +66,15 @@ Terakhir diperbarui: 13 Des 2026 (setelah Fase 2b WiFi + 2c NetMgr + Fase 3b buf
 | HTTP `/status`, `/diag/events` | 6 | belum ada kode |
 | OTA + rollback | butuh keputusan flash 2 MB vs 4 MB |
 
-## 4. Keputusan yang masih menggantung
+## 4. Keputusan yang masih menggantung / sudah diputuskan
 
-| Keputusan | Dampak | Deadline |
+| Keputusan | Status | Dampak |
 |---|---|---|
-| Flash **2 MB vs 4 MB** | OTA 2 slot hanya realistis di 4 MB | sebelum Fase 6 (OTA) |
-| **WROOM vs WROVER** | WROVER: LCD 16/17 bentrok PSRAM; sudah ada `APP_BOARD_WROVER` di `app_config.h` | sebelum Fase 4 (LCD) |
-| Pull-down GPIO 4 / pull-up GPIO 5 / pull-up I2C | reliabilitas & relay OFF saat boot | sebelum flash pertama |
-| Broker MQTT: TLS atau plain? | `mqtts://` butuh CA + ~40 KB heap | sebelum Fase 3 |
+| Flash **4 MB** + partition single app large | **Diputuskan (2026-12-14)** | OTA 2-slot masih butuh ganti partisi (Fase 6), tapi ukuran flash sudah aman |
+| **WROOM vs WROVER** | Masih menggantung | WROVER: LCD 16/17 bentrok PSRAM; sudah ada `APP_BOARD_WROVER` di `app_config.h` |
+| Pull-down GPIO 4 / pull-up GPIO 5 / pull-up I2C | Masih menggantung | reliabilitas & relay OFF saat boot, sebelum Fase 4 |
+| Broker MQTT: TLS atau plain? | Dev: plain `mqtt://broker.emqx.io:1883` + kredensial `emqx/public` | Produksi wajib pindah ke broker private + TLS + ACL unik |
+| `APP_DEVICE_ID` unik per device | **Diputuskan (dev):** `esp32-dev-01-a1b2` | Harus diganti suffix unik sebelum flash device lain ke broker publik |
 
 ## 5. Cara menjalankan selftest
 
@@ -134,14 +138,17 @@ waktu boot (~1,5 detik) dan memicu warning yang disengaja.
 Fase 4 (relay/IMU/LCD/UART) tidak boleh dimulai sebelum ketiga
 berikut lulus di hardware:
 
-- [ ] Boot -> `RAF_WIFI: got IP` < 10 detik
-- [ ] Boot -> `RAF_NETMGR: NET_UP` < 15 detik
-- [ ] Boot -> `RAF_MQTT: connected (n=1)` < 20 detik
-- [ ] Laptop subscribe `device/<id>/#` lihat `online 1`
+- [x] Boot -> `RAF_WIFI: got IP` < 10 detik (log user 2026-12-14: ~5.6 s, RSSI -35)
+- [x] Boot -> `RAF_NETMGR: NET_UP` < 15 detik (log user 2026-12-14)
+- [x] Boot -> `RAF_MQTT: connected (n=1)` < 20 detik (log user 2026-12-14: ~9.1 s)
+- [ ] Laptop subscribe `device/<id>/#` lihat `online 1` (butuh flash firmware dengan kredensial emqx/public; mosquitto butuh `-u emqx -P public`)
 - [ ] Publish 1 Hz 10 menit dari device -> laptop terima semua tanpa drop
 - [ ] Cabut router -> `MQTT_DISCONNECTED` -> buffer > 0 -> pasang -> flush sukses
 - [ ] Command dari laptop ter-dispatch (handler dummy OK)
 - [ ] 1 jam tanpa reboot/WDT
 
-Catatan: bagian "Sudah terbukti (tanpa hardware)" di atas sudah
-menambah `raf_com_health.c` (build sukses, 0 warning).
+Catatan runtime 2026-12-14 (log user): tidak ada warning flash size mismatch;
+satu `subscriber lambat: 119 us` muncul sekali saat cold-boot DHCP (preemption
+lwIP, bukan callback blocking). Verifikasi `mosquitto_sub` ke `broker.emqx.io`
+harus pakai kredensial `-u emqx -P public`; tanpa itu broker menolak request
+subscribe.

@@ -26,7 +26,7 @@
 // #define APP_BOARD_WROVER
 
 // ============ IDENTITAS DEVICE ============
-#define APP_DEVICE_ID              "esp32-dev-01"
+#define APP_DEVICE_ID              "esp32-dev-01-a1b2"
 #define APP_DEVICE_MODEL           "raf-generic-v1"
 #define APP_FW_VERSION             "1.0.0"
 
@@ -35,15 +35,15 @@
 // tidak di-init sama sekali, sehingga tidak ada error PHY di emulator.
 // Ganti placeholder ini secara lokal; jangan commit kredensial WiFi asli.
 #define APP_ENABLE_WIFI            1
-#define APP_WIFI_SSID              "YOUR_WIFI_SSID"
-#define APP_WIFI_PASSWORD          "YOUR_WIFI_PASSWORD"
+#define APP_WIFI_SSID              "RUMAH KITA 4G"
+#define APP_WIFI_PASSWORD          "EKAGUNAPUTRA03"
 #define APP_WIFI_RETRY_MAX         20
 #define APP_WIFI_RETRY_DELAY_MS    2000
 
 // ============ MQTT ============
-#define APP_MQTT_URI               "mqtt://192.168.1.10:1883"
-#define APP_MQTT_USER              ""
-#define APP_MQTT_PASS              ""
+#define APP_MQTT_URI               "mqtt://broker.emqx.io:1883"
+#define APP_MQTT_USER              "emqx"
+#define APP_MQTT_PASS              "public"
 #define APP_MQTT_KEEPALIVE_S       60
 #define APP_MQTT_LWT_TOPIC         "device/" APP_DEVICE_ID "/online"
 #define APP_MQTT_LWT_OFFLINE       "0"

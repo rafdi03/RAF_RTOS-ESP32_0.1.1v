@@ -23,7 +23,7 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 
-#include "raf_scheduler.h"   /* RAF_PRIO_LOW */
+#include "raf_scheduler.h"   /* RAF_PRIO_REALTIME (di atas netmgr/buffer/cmd, B1 akurat) */
 
 static const char *TAG = "RAF_EVT";
 
@@ -195,7 +195,7 @@ esp_err_t raf_com_event_start(void)
     s_running = true;
 
     if (xTaskCreate(event_task, "raf_evt", RAF_COM_EVENT_TASK_STACK, NULL,
-                    RAF_PRIO_LOW, &s_task) != pdPASS) {
+                    RAF_PRIO_REALTIME, &s_task) != pdPASS) {
         s_running = false;
         s_task    = NULL;
         ESP_LOGE(TAG, "start: gagal membuat task (stack %d)",
@@ -204,7 +204,7 @@ esp_err_t raf_com_event_start(void)
     }
 
     ESP_LOGI(TAG, "start: dispatcher aktif (prio=%d, stack=%d)",
-             (int)RAF_PRIO_LOW, (int)RAF_COM_EVENT_TASK_STACK);
+             (int)RAF_PRIO_REALTIME, (int)RAF_COM_EVENT_TASK_STACK);
     return ESP_OK;
 }
 

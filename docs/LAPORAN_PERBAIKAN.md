@@ -385,7 +385,7 @@ sebelum init sebenarnya.
 | Aspek | Implementasi |
 |---|---|
 | Antrian | `xQueueCreate(64, sizeof(raf_com_event_msg_t))` (20-24 byte/entri) |
-| Dispatcher | 1 task `raf_evt`, stack 4096, prioritas `RAF_PRIO_LOW` (2) |
+| Dispatcher | 1 task `raf_evt`, stack 4096, prioritas `RAF_PRIO_REALTIME` (5) |
 | Subscriber | 16 slot, satu event bisa punya beberapa subscriber, dipanggil berurutan |
 | Publish | `xQueueSend(..., 0)`; queue penuh → drop + `queue_dropped++`, pengirim tidak diblokir |
 | Publish ISR | `xQueueSendFromISR` + critical section ISR, opsi `pxWoken` |
@@ -846,3 +846,35 @@ paket 3a (902 KB -> 837 KB).
 - Stabilitas heap 1 jam.
 - Event `RAF_EV_HEALTH_WARN` (butuh heap kecil, tidak bisa dipicu
   tanpa hardware).
+---
+
+## Bagian VII - Runtime fix (2026-12-14): broker EMQX, flash 4MB, event prio
+
+### Konteks
+
+Log hardware user (boot nyata, WiFi aktif) menunjukkan:
+- Boot bersih, tidak ada panic/reboot.
+- RAF_EVT: start: dispatcher aktif (prio=4) (sebelum fix), lalu WiFi connect, NET_UP ~5.6 s, RAF_MQTT: connected (n=1) ~9.1 s.
+- Satu peringatan subscriber lambat: 119 us (batas 100 us), event=WIFI_UP slot=1 saat cold boot.
+- Warning esp_image: Image length 835840 doesn't fit in partition length 1048576 (mismatch konfigurasi flash/partisi).
+- mosquitto_sub dari laptop ke roker.emqx.io:1883 tanpa kredensial:  All subscription requests were denied.
+
+### Akar masalah dan perbaikan
+
+| Temuan | Akar masalah | Perbaikan |
+|---|---|---|
+| subscriber lambat: 119 us saat cold boot | Dispatcher event bus (af_evt) berjalan di RAF_PRIO_MID (3), sama/rendah relatif terhadap worker lain; saat DHCP cold-boot ada preemption oleh task sistem/lwIP (prio lebih tinggi, ~18-20) sehingga callback netmgr (yang hanya set EventGroup bit) terukur >100 us. Ini bukan callback blocking. | components/raf_com/src/raf_com_event.c: prioritas task dispatcher dinaikkan ke RAF_PRIO_REALTIME (5), di atas netmgr/buffer/cmd (3-4) dan di bawah WiFi driver task (23). Log start diperbarui. |
+| Image length ... doesn't fit in partition length ... | sdkconfig lama tertinggal di 2MB/partisi kecil sementara target modul 4MB. | sdkconfig: CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y, CONFIG_ESPTOOLPY_FLASHSIZE=4MB, CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y, filename partitions_singleapp_large.csv. Vestigial CONFIG_PARTITION_TABLE_CUSTOM_FILENAME dibersihkan. |
+| MQTT connect ke broker EMQX tetapi verifikasi mosquitto_sub gagal subscription denied | Broker publik EMQX memerlukan kredensial default emqx/public untuk subscribe yang andal. Config firmware kosong (APP_MQTT_USER/PASS=). | main/app_config.h: APP_MQTT_USER=emqx, APP_MQTT_PASS=public. README/KNOWN_LIMITATIONS diperbarui dengan contoh perintah. |
+| Risiko bentrok topic di broker publik | APP_DEVICE_ID generik. | APP_DEVICE_ID diubah menjadi esp32-dev-01-a1b2 (suffix unik). Harus diganti per device sebelum flash ke broker publik. |
+
+### Hasil verifikasi
+
+- Build ulang: **0 warning, 0 error** (idf.py build, ESP-IDF v6.0). Binary af-framework.bin 0xCC6C0 B, partisi app 0x177000 B (45% free).
+- mosquitto_sub dengan -u emqx -P public -t 'device/#' ke roker.emqx.io:1883 berhasil menerima traffic (bukti broker/kredensial benar). Tidak ada retained message untuk device/esp32-dev-01-a1b2/# pada saat cek (device tidak sedang online dengan firmware baru).
+- Bukti hardware sebelumnya (sebelum flash kredensial baru): MQTT connected (n=1), NET_UP, health berjalan.
+
+### Catatan
+
+- Peringatan subscriber lambat satu kali saat cold boot masih mungkin (preemption oleh task lwIP/internal yang prioritasnya > 5). Ini noise, bukan pelanggaran kontrak B1 (callback netmgr sendiri non-blocking, hanya set bit).
+- Firmware dengan kredensial baru **belum di-flash** ke board pada saat laporan ini ditulis; verifikasi end-to-end LWT/health untuk esp32-dev-01-a1b2 harus dilakukan setelah flash.

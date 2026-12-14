@@ -1,11 +1,10 @@
 # Laporan Full - RAF Framework (seluruh langkah yang dilakukan)
 
-Tanggal: 13 Des 2026
+Tanggal: 2026-12-14 (update runtime)
 Status akhir: Fase 1 selesai, Fase 2a (event bus), 2b (WiFi), 2c (netmgr),
 Fase 3b (offline buffer), 3c (command dispatcher), 3a (MQTT transport), 3d (health)
-selesai dan ter-build.
-Fase 3d (health), Fase 4 (modul hardware), Fase 5 (soak) dan
-Fase 6 (HTTP/OTA) masih menunggu.
+selesai, build hijau, dan boot hardware awal terverifikasi (WiFi+NET_UP+MQTT connected).
+Fase 4 (modul hardware), Fase 5 (soak) dan Fase 6 (HTTP/OTA) masih menunggu.
 
 ---
 
@@ -285,24 +284,27 @@ Catatan khusus:
 - Jalur WiFi/netmgr belum bisa diuji di QEMU (bukan bug kode).
 - Timing callback B1 dari QEMU tidak representatif (cold start 157-296 us);
   perlu pengukuran di hardware.
-- MQTT broker (`broker.emqx.io:1883`) dan ketersediaan port 1883 belum
-  diverifikasi dari laptop.
-- Keputusan yang masih menggantung: flash 2 MB vs 4 MB (sebelum OTA),
-  WROOM vs WROVER (sebelum Fase 4 LCD), LCD managed component vs mini-driver
-  (rekomendasi: mini-driver sendiri), broker TLS atau plain (sebelum 3a).
+- MQTT broker publik EMQX (`broker.emqx.io:1883`) membutuhkan kredensial
+  default `emqx` / `public` untuk subscribe dari klien (tanpa kredensial
+  `mosquitto_sub` mendapat "All subscription requests were denied"). Config
+  firmware sudah diisi kredensial ini.
+- Flash diputuskan **4MB** + partition table `Single factory app (large)`.
+  OTA 2-slot masih menunggu Fase 6 (perlu ganti partisi).
+- Keputusan yang masih menggantung: WROOM vs WROVER (sebelum Fase 4 LCD),
+  pull-down/up pin kritikal, TLS/broker private untuk produksi.
 
 ## 15. Langkah berikutnya
 
-1. **Fase 3a MQTT** (`raf_com_mqtt.c`): sink buffer, fungsi subscribe
-   command, LWT, publish via buffer. Broker tetap `broker.emqx.io:1883`
-   (tanpa auth) untuk dev; `APP_DEVICE_ID` perlu suffix unik sebelum
-   flash ke broker publik.
-2. **Fase 3d health**: topik dikirim lewat `raf_com_cfg_t` (bukan
-   `app_config.h`), snapshot heap/RSSI, event `RAF_EV_HEALTH_WARN`.
+1. **Verifikasi MQTT end-to-end (setelah flash firmware baru)**:
+   subscribe `device/esp32-dev-01-a1b2/#` dengan `-u emqx -P public` dan
+   pastikan LWT `online 1` retained serta payload health JSON masuk.
+2. **Gate hardware G6-G8**: cabut/pasang router (backoff + NET_UP lagi),
+   buffer overflow/flush nyata, soak 1 jam tanpa reboot/WDT.
 3. **Fase 4**: relay (GPIO 4), IMU (I2C 0x68), LCD (rekomendasi mini-driver
    HD44780/PCF8574, pin 17/16 untuk WROOM atau 22/21 untuk WROVER), UART.
-4. **Fase 5**: soak (heap, WDT, backoff).
-5. **Fase 6**: HTTP diagnostic dan OTA (butuh keputusan flash 2 MB vs 4 MB).
+4. **Fase 5**: soak 24 jam (heap stabil, stack watermark >30%).
+5. **Fase 6**: HTTP diagnostic dan OTA (ganti partisi ke layout OTA 2-slot;
+   flash 4MB sudah siap).
 
 ---
 
