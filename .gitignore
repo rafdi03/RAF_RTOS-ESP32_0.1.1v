@@ -1,0 +1,20 @@
+# Build artifacts
+build/
+managed_components/
+*.bin
+*.elf
+*.map
+
+# Backup arsip (binary besar)
+backup/*.zip
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
+
+# Python
+__pycache__/
+*.pyc

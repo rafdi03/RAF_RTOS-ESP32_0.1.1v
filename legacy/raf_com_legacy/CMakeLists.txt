@@ -1,0 +1,24 @@
+idf_component_register(
+    SRCS
+        "src/raf_com_hub.c"
+        "src/raf_com.c"
+        "src/raf_com_wifi.c"
+        "src/raf_com_gsm.c"
+        "src/raf_com_mqtt.c"
+        "src/raf_com_ota.c"
+        "src/raf_com_net_mgr.c"
+    INCLUDE_DIRS
+        "include"
+    REQUIRES
+        raf_utils
+        esp_wifi
+        esp_event
+        esp_netif
+        nvs_flash
+        mqtt
+        esp_http_client
+        esp_http_server
+        esp_https_ota
+        app_update
+        espressif__esp_modem
+)
