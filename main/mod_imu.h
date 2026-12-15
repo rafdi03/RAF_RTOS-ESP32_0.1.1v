@@ -1,7 +1,17 @@
 /*
- * mod_imu.h
+ * SPDX-FileCopyrightText: 2026 @rafdi
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/**
+ * @file   mod_imu.h
+ * @author @rafdi
+ * @brief  Modul sensor akselerometer MPU6050 (I2C_NUM_1, addr 0x68).
  *
- *  Fase 4 - Modul IMU MPU6050 (I2C_NUM_1, SDA=14, SCL=27, addr=0x68)
+ * Struktur modul:
+ *  - mod_imu_init()       : inisialisasi I2C master bus 1, probe, wake-up +-4g.
+ *  - mod_imu_task()       : baca 3-sumbu, filter Kalman 1D, deteksi shock.
+ *  - mod_imu_get_data()   : snapshot thread-safe untuk LCD, UART, dan MQTT.
  */
 
 #ifndef MAIN_MOD_IMU_H_

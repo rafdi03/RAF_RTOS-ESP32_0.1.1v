@@ -1,21 +1,19 @@
-// main/app_config.h  - SATU-SATUNYA FILE KONFIGURASI
-//
-// Semua credential, pin, perioda, dan threshold ada di sini.
-// Framework (components/raf_*) TIDAK boleh meng-include file ini.
-// main.c yang membaca file ini lalu mengisi struct raf_com_cfg_t.
-//
-// PENTING:
-//   - File ini WAJIB ASCII murni (tanpa em dash, bintang, omega, dsb).
-//     Karakter non-ASCII membuat idf.py crash di console Windows cp1252
-//     saat mencetak baris error compiler.
-//   - Jangan pakai fitur editor "convert to uppercase". Preprocessor
-//     C case-sensitive: #DEFINE / #IF / 0X27 invalid.
-//
-// CATATAN HARDWARE:
-//   - GPIO 4  (relay)  : pull-down 10k ohm ke GND WAJIB, relay OFF saat boot
-//   - GPIO 5  (UART RX): strapping pin, pull-up 10k ohm WAJIB
-//   - I2C SDA/SCL      : pull-up 4.7k ohm ke 3V3
-//   - Gunakan modul relay dengan optocoupler, bukan coil langsung
+/*
+ * SPDX-FileCopyrightText: 2026 @rafdi
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/**
+ * @file   app_config.h
+ * @author @rafdi
+ * @brief  Satu-satunya file konfigurasi aplikasi (kredensial, pin, perioda).
+ *
+ * Struktur konfigurasi:
+ *  - Identitas device, kredensial WiFi STA, dan parameter broker MQTT.
+ *  - Pemetaan pin hardware: I2C0 (LCD), I2C1 (IMU), UART1, dan Relay.
+ *  - Perioda task scheduler, threshold alert, kapasitas buffer, dan WDT.
+ *  - Wajib ASCII murni agar idf.py tidak error pada console Windows cp1252.
+ */
 
 #pragma once
 

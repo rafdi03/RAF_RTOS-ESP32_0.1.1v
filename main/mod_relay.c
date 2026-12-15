@@ -1,11 +1,19 @@
 /*
- * mod_relay.c
+ * SPDX-FileCopyrightText: 2026 @rafdi
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/**
+ * @file   mod_relay.c
+ * @author @rafdi
+ * @brief  Implementasi modul relay tunggal (GPIO 4) dengan mutex thread-safe.
  *
- *  Fase 4 - Modul Relay Tunggal (GPIO 4)
- *
- *  - Saat boot: GPIO 4 langsung diset OFF (!RELAY_ACTIVE_LEVEL).
- *  - Menerima perintah MQTT dari APP_TOPIC_CMD_RELAY via raf_com_cmd.
- *  - Mempublish state ke APP_TOPIC_RELAY saat berubah atau periodik.
+ * Struktur kode:
+ *  - apply_gpio()        : tulis level fisik sesuai RELAY_ACTIVE_LEVEL.
+ *  - on_mqtt_relay_cmd() : parser perintah MQTT dari task raf_cmd.
+ *  - mod_relay_init()    : konfigurasi GPIO pull-down + state awal OFF.
+ *  - mod_relay_set/toggle/is_on/get_status() : akses state dilindungi s_lock.
+ *  - mod_relay_task()    : publish state saat berubah atau heartbeat 10 s.
  */
 
 #include "mod_relay.h"
@@ -77,7 +85,6 @@ static void on_mqtt_relay_cmd(const char *topic, const char *data,
     } else if (strcmp(buf, "1") == 0 || str_contains_ci(buf, "\"on\":true") ||
                str_contains_ci(buf, "\"state\":1") ||
                str_contains_ci(buf, "on")) {
-        /* Cek "off" dulu karena "on" bukan substring "off", aman */
         if (str_contains_ci(buf, "off")) {
             mod_relay_set(false, "mqtt");
         } else {

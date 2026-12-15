@@ -1,11 +1,18 @@
 /*
- * mod_uart.c
+ * SPDX-FileCopyrightText: 2026 @rafdi
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/**
+ * @file   mod_uart.c
+ * @author @rafdi
+ * @brief  Implementasi UART1 non-blocking untuk telemetri dan kontrol lokal.
  *
- *  Fase 4 - Modul UART1 (TX=GPIO 18, RX=GPIO 5, 115200 bps)
- *
- *  - TX: kirim JSON telemetri (relay + IMU + status WiFi/MQTT) tiap 1 detik.
- *  - RX: terima perintah baris non-blocking:
- *        RELAY ON | RELAY OFF | RELAY TOGGLE | STATUS | STATS | REBOOT
+ * Struktur kode:
+ *  - uart_send_telemetry() : kirim JSON gabungan (relay, IMU, WiFi, MQTT, heap).
+ *  - handle_uart_line()    : eksekusi perintah RELAY ON/OFF/TOGGLE, STATUS,
+ *                            STATS, dan REBOOT.
+ *  - mod_uart_task()       : pantau RX buffer, parse baris, dan TX tiap 1 s.
  */
 
 #include "mod_uart.h"
@@ -149,7 +156,6 @@ void mod_uart_task(void *arg)
         ESP_LOGW(TAG, "RX buffer hampir penuh: %u byte", (unsigned)buffered);
     }
 
-    /* 1. Baca RX non-blocking (timeout 0) */
     uint8_t rx_buf[64];
     int n = uart_read_bytes((uart_port_t)UART_PORT_NUM,
                             rx_buf, sizeof(rx_buf), 0);
@@ -164,14 +170,12 @@ void mod_uart_task(void *arg)
         } else if (s_rx_len < sizeof(s_rx_line) - 1) {
             s_rx_line[s_rx_len++] = ch;
         } else {
-            /* Baris kepanjangan, reset */
             ESP_LOGW(TAG, "baris RX melebihi %u byte, di-reset",
                      (unsigned)(sizeof(s_rx_line) - 1));
             s_rx_len = 0;
         }
     }
 
-    /* 2. Kirim telemetri tiap 1000 ms (20 x 50 ms) */
     s_tx_div++;
     if (s_tx_div >= (1000U / PERIOD_UART_MS)) {
         s_tx_div = 0;

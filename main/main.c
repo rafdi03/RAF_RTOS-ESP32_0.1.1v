@@ -1,16 +1,21 @@
 /*
- * main.c
+ * SPDX-FileCopyrightText: 2026 @rafdi
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/**
+ * @file   main.c
+ * @author @rafdi
+ * @brief  Entry point aplikasi RAF Framework untuk ESP32.
  *
- *  RAF Framework - Contoh Aplikasi Minimal
- *
- *  Menunjukkan pola wajib:
- *     raf_init() -> raf_app_register_modules() -> raf_start()
- *
- *  Modul demo:
- *    - demo     : init ring buffer (init-only, tanpa task)
- *    - producer : kirim {seq, timestamp} ke ring buffer tiap 100 ms
- *    - consumer : ambil dari ring buffer tiap 50 ms
- *    - monitor  : cetak statistik scheduler tiap 10 s
+ * Struktur alur boot:
+ *  1. Jembatan konfigurasi app_config.h -> raf_com_cfg_t (s_com_cfg).
+ *  2. raf_com_init() sebelum raf_app_register_modules() agar modul dapat
+ *     mendaftarkan command handler MQTT saat init.
+ *  3. raf_init() -> raf_app_register_modules(s_modules) -> raf_start().
+ *  4. raf_com_start() mengaktifkan event bus, WiFi, netmgr, buffer, cmd,
+ *     MQTT, dan health beacon.
+ *  5. Modul aktif: relay, imu (opsional), lcd (opsional), uart, monitor.
  */
 
 #include "raf_core.h"
@@ -33,10 +38,6 @@
 
 static const char *TAG = "MAIN";
 
-/* ============================================================
- * Jembatan config -> framework.
- * app_config.h hanya dibaca di sini; raf_com tetap generic.
- * ============================================================ */
 static const raf_com_cfg_t s_com_cfg = {
     .device_id    = APP_DEVICE_ID,
     .device_model = APP_DEVICE_MODEL,
@@ -70,9 +71,6 @@ static const raf_com_cfg_t s_com_cfg = {
     },
 };
 
-/* ============================================================
- * Modul monitor: cetak statistik scheduler & status modul tiap 10 detik
- * ============================================================ */
 static void monitor_task(void *arg)
 {
     (void)arg;
@@ -85,9 +83,6 @@ static void monitor_task(void *arg)
     raf_print_stats();
 }
 
-/* ============================================================
- * Tabel modul - urutan = urutan init
- * ============================================================ */
 static const raf_module_t s_modules[] = {
     {
         .name     = "relay",
@@ -421,31 +416,24 @@ void app_main(void)
     run_init_selftest();          /* config invalid tidak merusak state */
 #endif
 
-    /* raf_com_init HARUS sebelum raf_init: modul aplikasi mendaftarkan
-     * command handler saat raf_app_register_modules() berjalan.
-     * Catatan keamanan: reboot via MQTT sengaja tidak didaftarkan di v1.0
-     * pada broker publik (pakai UART fisik atau tombol). */
+    /* raf_com_init wajib sebelum raf_app_register_modules agar modul
+     * dapat mendaftarkan handler MQTT; reboot via MQTT dinonaktifkan
+     * di v1.0 pada broker publik demi keamanan (gunakan UART/tombol). */
     ESP_ERROR_CHECK(raf_com_init(&s_com_cfg));
 
 #if APP_ENABLE_EVENT_SELFTEST
-    selftest_subscribe();         /* subscribe hanya sebelum start */
+    selftest_subscribe();
 #endif
 
 #if APP_ENABLE_COM_SELFTEST
-    /* Handler harus didaftarkan sebelum raf_com_start(). */
     ESP_ERROR_CHECK(raf_com_cmd_register("device/test/cmd",
                                          com_selftest_cmd_cb, NULL));
 #endif
 
     ESP_ERROR_CHECK(raf_init());
-
     ESP_ERROR_CHECK(raf_app_register_modules(
         s_modules, sizeof(s_modules) / sizeof(s_modules[0])));
-
     ESP_ERROR_CHECK(raf_start());
-
-    /* Fase 2a: event bus aktif. WiFi/MQTT/GSM menyusul di fase
-     * berikutnya dan akan di-start dari sini juga. */
     ESP_ERROR_CHECK(raf_com_start());
 
 #if APP_ENABLE_EVENT_SELFTEST

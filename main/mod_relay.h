@@ -1,7 +1,17 @@
 /*
- * mod_relay.h
+ * SPDX-FileCopyrightText: 2026 @rafdi
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/**
+ * @file   mod_relay.h
+ * @author @rafdi
+ * @brief  Modul kontrol relay tunggal (GPIO 4, active-high).
  *
- *  Fase 4 - Modul Relay Tunggal (GPIO 4, active-high)
+ * Struktur modul:
+ *  - mod_relay_init()       : set GPIO OFF saat boot dan daftar handler MQTT.
+ *  - mod_relay_set/toggle() : API thread-safe (mutex) untuk MQTT dan UART.
+ *  - mod_relay_task()       : publish status JSON ke APP_TOPIC_RELAY.
  */
 
 #ifndef MAIN_MOD_RELAY_H_

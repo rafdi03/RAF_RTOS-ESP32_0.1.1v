@@ -1,12 +1,19 @@
 /*
- * mod_imu.c
+ * SPDX-FileCopyrightText: 2026 @rafdi
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/**
+ * @file   mod_imu.c
+ * @author @rafdi
+ * @brief  Implementasi driver MPU6050 via driver/i2c_master.h dan Kalman 1D.
  *
- *  Fase 4 - Modul IMU MPU6050 (I2C_NUM_1)
- *
- *  - Memakai ESP-IDF v6.0 I2C master driver (driver/i2c_master.h).
- *  - Skala akselerometer +-4g (8192 LSB/g) agar threshold IMU_ALERT_G (2.5g)
- *    terukur tanpa saturasi.
- *  - Smoothing 3-sumbu memakai raf_kalman1d_t dari raf_utils.
+ * Struktur kode:
+ *  - mpu_write_reg/read_regs() : helper transaksi I2C master.
+ *  - mod_imu_init()            : setup I2C1, set range +-4g (8192 LSB/g),
+ *                                dan inisialisasi filter raf_kalman1d_t.
+ *  - mod_imu_task()            : sampling 100 ms, deteksi |a| > IMU_ALERT_G,
+ *                                dan publish MQTT tiap 1 s atau saat shock.
  */
 
 #include "mod_imu.h"
@@ -102,10 +109,9 @@ esp_err_t mod_imu_init(void)
         return err;
     }
 
-    /* Wake up MPU6050 & set range +-4g */
     err = mpu_write_reg(MPU_REG_PWR_MGMT_1, 0x00);
     if (err == ESP_OK) {
-        err = mpu_write_reg(MPU_REG_ACCEL_CONFIG, 0x08);
+        err = mpu_write_reg(MPU_REG_ACCEL_CONFIG, 0x08); /* +-4g */
     }
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "konfigurasi MPU6050 gagal: %s", esp_err_to_name(err));

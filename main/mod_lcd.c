@@ -1,11 +1,18 @@
 /*
- * mod_lcd.c
+ * SPDX-FileCopyrightText: 2026 @rafdi
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/**
+ * @file   mod_lcd.c
+ * @author @rafdi
+ * @brief  Implementasi driver LCD 16x2 PCF8574 dengan differential update.
  *
- *  Fase 4 - Modul LCD HD44780 16x2 + PCF8574 (I2C_NUM_0)
- *
- *  - Auto-probe alamat LCD_I2C_ADDR (0x27) dengan fallback 0x3F.
- *  - Custom CGRAM icon untuk WiFi, MQTT, Relay ON/OFF, dan Alert.
- *  - Differential update (hanya menulis baris yang berubah) agar bebas flicker.
+ * Struktur kode:
+ *  - pcf_write / lcd_write4 / lcd_send_byte : protokol 4-bit HD44780.
+ *  - lcd_load_cgram()                       : 6 ikon status di CGRAM 0..5.
+ *  - lcd_write_line()                       : differential update (anti-flicker).
+ *  - mod_lcd_task()                         : baris 1 status + baris 2 rotasi 3 s.
  */
 
 #include "mod_lcd.h"
@@ -209,8 +216,6 @@ esp_err_t mod_lcd_init(void)
     }
 
     lcd_hw_init();
-
-    /* Splash screen singkat */
     lcd_write_line(0, " RAF FRAMEWORK  ", s_prev_line0);
     lcd_write_line(1, " Booting ESP32..", s_prev_line1);
 

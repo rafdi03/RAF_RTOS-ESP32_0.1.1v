@@ -1,7 +1,17 @@
 /*
- * mod_lcd.h
+ * SPDX-FileCopyrightText: 2026 @rafdi
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/**
+ * @file   mod_lcd.h
+ * @author @rafdi
+ * @brief  Modul LCD HD44780 16x2 via PCF8574 (I2C_NUM_0, addr 0x27/0x3F).
  *
- *  Fase 4 - Modul LCD HD44780 16x2 + PCF8574 (I2C_NUM_0)
+ * Struktur modul:
+ *  - mod_lcd_init()       : auto-probe 0x27/0x3F, init 4-bit, muat CGRAM.
+ *  - mod_lcd_task()       : refresh status WiFi/MQTT/Relay & Accel X/Y/Z.
+ *  - mod_lcd_is_healthy() : status kesiapan perangkat LCD.
  */
 
 #ifndef MAIN_MOD_LCD_H_
