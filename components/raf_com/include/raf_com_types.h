@@ -116,6 +116,9 @@ typedef struct {
 
 /* ============================================================
  * Status snapshot - untuk troubleshoot & HTTP /status
+ *
+ * STABILITY: EXTENDED (v1.x). Field baru hanya boleh ditambah di akhir;
+ * jangan akses field lewat offset/index mentah.
  * ============================================================ */
 typedef struct {
     raf_com_state_t state;
@@ -138,6 +141,8 @@ typedef struct {
 /**
  * @brief Validasi + simpan konfigurasi, siapkan event bus (queue).
  *
+ * STABILITY: STABLE (v1.x).
+ *
  * Idempotent-safe: panggilan kedua mengembalikan ESP_ERR_INVALID_STATE.
  * Config tidak valid -> ESP_ERR_INVALID_ARG dan state TETAP UNINITIALIZED.
  * String di dalam cfg hanya disalin pointer-nya, jadi harus tetap valid
@@ -145,21 +150,27 @@ typedef struct {
  */
 esp_err_t raf_com_init(const raf_com_cfg_t *cfg);
 
-/** @brief INITIALIZED -> RUNNING (Fase 2a: nyalakan event bus). */
+/**
+ * @brief INITIALIZED -> RUNNING (nyalakan event bus + service).
+ *
+ * STABILITY: STABLE (v1.x).
+ */
 esp_err_t raf_com_start(void);
 
 /**
  * @brief RUNNING/INITIALIZED -> STOPPED.
+ *
+ * STABILITY: STABLE (v1.x).
  *
  * Sengaja INDEPENDEN dari raf_stop() di raf_core: tidak ada saling
  * ketergantungan lifecycle. STOPPED bersifat terminal di v1.0.
  */
 esp_err_t raf_com_stop(void);
 
-/** @brief State saat ini (aman dari task mana pun). */
+/** @brief State saat ini (aman dari task mana pun). STABILITY: STABLE (v1.x). */
 raf_com_state_t raf_com_get_state(void);
 
-/** @brief Snapshot status (aman dipanggil kapan saja). */
+/** @brief Snapshot status (aman dipanggil kapan saja). STABILITY: EXTENDED (v1.x). */
 raf_com_status_t raf_com_get_status(void);
 
 /**

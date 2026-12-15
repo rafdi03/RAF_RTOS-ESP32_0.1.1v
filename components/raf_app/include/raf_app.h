@@ -53,6 +53,8 @@ typedef struct {
 /**
  * @brief Register kumpulan modul ke scheduler (tanpa output ID).
  *
+ * STABILITY: STABLE (v1.x). Perubahan breaking hanya di v2.0.
+ *
  * Untuk setiap modul:
  *   1. Jika `init != NULL`, panggil init()
  *   2. Jika `task.callback != NULL`, daftarkan task

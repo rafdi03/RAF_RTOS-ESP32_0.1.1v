@@ -49,6 +49,12 @@ typedef enum {
     RAF_NET_BACKOFF,
 } raf_com_net_state_t;
 
+/**
+ * @brief Snapshot status koneksi internal netmgr.
+ *
+ * STABILITY: INTERNAL. Struktur detail dapat berubah; aplikasi sebaiknya
+ * memakai raf_com_netmgr_is_online() atau raf_com_get_status().
+ */
 typedef struct {
     raf_com_net_state_t state;
     uint32_t            state_since_ms;

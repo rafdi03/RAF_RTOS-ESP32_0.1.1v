@@ -22,6 +22,11 @@
 extern "C" {
 #endif
 
+/**
+ * @brief Snapshot health perangkat.
+ *
+ * STABILITY: EXTENDED (v1.x). Field baru hanya boleh ditambah di akhir.
+ */
 typedef struct {
     uint32_t uptime_s;
     uint32_t free_heap;

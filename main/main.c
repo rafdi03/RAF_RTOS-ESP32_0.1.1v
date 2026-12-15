@@ -18,6 +18,10 @@
 #include "raf_utils.h"
 #include "raf_com.h"
 #include "app_config.h"
+#include "mod_relay.h"
+#include "mod_imu.h"
+#include "mod_lcd.h"
+#include "mod_uart.h"
 #include "esp_log.h"
 
 #if APP_ENABLE_INIT_SELFTEST || APP_ENABLE_EVENT_SELFTEST || APP_ENABLE_COM_SELFTEST
@@ -67,70 +71,18 @@ static const raf_com_cfg_t s_com_cfg = {
 };
 
 /* ============================================================
- * Modul 1: demo (init-only)
- * ============================================================ */
-static esp_err_t demo_init(void)
-{
-    return raf_ringbuf_init(0);      /* 0 = ukuran default 2048 byte */
-}
-
-/* ============================================================
- * Modul 2: producer
- * ============================================================ */
-static void producer_task(void *arg)
-{
-    (void)arg;
-
-    static uint32_t seq = 0;
-
-    struct {
-        uint32_t seq;
-        uint32_t timestamp_ms;
-    } msg = { .seq = seq, .timestamp_ms = (uint32_t)(esp_timer_get_time() / 1000) };
-
-    /* Non-blocking: jangan pernah menahan scheduler di dalam callback */
-    if (raf_ringbuf_send(&msg, sizeof(msg), 0)) {
-        seq++;
-    }
-}
-
-/* ============================================================
- * Modul 3: consumer
- * ============================================================ */
-static void consumer_task(void *arg)
-{
-    (void)arg;
-
-    static uint32_t received = 0;
-
-    size_t len = 0;
-    void  *item = raf_ringbuf_receive(&len, 0);
-
-    if (item == NULL) return;
-
-    if (len == sizeof(uint32_t) * 2) {
-        const uint32_t *v = (const uint32_t *)item;
-        received++;
-
-        if ((received % 50) == 0) {
-            ESP_LOGI(TAG, "consumer: %lu item, seq=%lu ts=%lu ms",
-                     (unsigned long)received,
-                     (unsigned long)v[0], (unsigned long)v[1]);
-        }
-    }
-
-    raf_ringbuf_free(item);          /* WAJIB */
-}
-
-/* ============================================================
- * Modul 4: monitor
+ * Modul monitor: cetak statistik scheduler & status modul tiap 10 detik
  * ============================================================ */
 static void monitor_task(void *arg)
 {
     (void)arg;
 
+    ESP_LOGI(TAG, "module health: relay=%d imu=%d lcd=%d uart=%d",
+             mod_relay_is_healthy() ? 1 : 0,
+             mod_imu_is_healthy() ? 1 : 0,
+             mod_lcd_is_healthy() ? 1 : 0,
+             mod_uart_is_healthy() ? 1 : 0);
     raf_print_stats();
-    raf_ringbuf_print_stats();
 }
 
 /* ============================================================
@@ -138,34 +90,66 @@ static void monitor_task(void *arg)
  * ============================================================ */
 static const raf_module_t s_modules[] = {
     {
-        .name     = "demo",
+        .name     = "relay",
         .required = true,
-        .init     = demo_init,
-        /* .task.callback == NULL -> init-only, tidak ada task */
-    },
-    {
-        .name     = "producer",
-        .required = true,
+        .init     = mod_relay_init,
         .task = {
-            .name            = "producer",
-            .period_ms       = 100,
-            .priority        = RAF_PRIO_MID,
+            .name            = "relay",
+            .period_ms       = PERIOD_RELAY_MS,
+            .phase_ms        = 50,
+            .deadline_ms     = 200,
+            .priority        = RAF_PRIO_HIGH,
             .core            = RAF_CORE_ANY,
-            .callback        = producer_task,
+            .stack_size      = 4096,
+            .callback        = mod_relay_task,
             .enabled_on_boot = true,
         },
     },
     {
-        .name     = "consumer",
-        .required = true,
+        .name     = "imu",
+        .required = false,
+        .init     = mod_imu_init,
         .task = {
-            .name            = "consumer",
-            .period_ms       = 50,
-            .phase_ms        = 20,
+            .name            = "imu",
+            .period_ms       = PERIOD_IMU_MS,
+            .phase_ms        = 100,
+            .deadline_ms     = 50,
+            .priority        = RAF_PRIO_MID,
+            .core            = RAF_CORE_ANY,
+            .stack_size      = 4096,
+            .callback        = mod_imu_task,
+            .enabled_on_boot = true,
+        },
+    },
+    {
+        .name     = "lcd",
+        .required = false,
+        .init     = mod_lcd_init,
+        .task = {
+            .name            = "lcd",
+            .period_ms       = PERIOD_LCD_MS,
+            .phase_ms        = 150,
+            .deadline_ms     = 200,
+            .priority        = RAF_PRIO_LOW,
+            .core            = RAF_CORE_ANY,
+            .stack_size      = 4096,
+            .callback        = mod_lcd_task,
+            .enabled_on_boot = true,
+        },
+    },
+    {
+        .name     = "uart",
+        .required = true,
+        .init     = mod_uart_init,
+        .task = {
+            .name            = "uart",
+            .period_ms       = PERIOD_UART_MS,
+            .phase_ms        = 200,
             .deadline_ms     = 40,
             .priority        = RAF_PRIO_MID,
             .core            = RAF_CORE_ANY,
-            .callback        = consumer_task,
+            .stack_size      = 4096,
+            .callback        = mod_uart_task,
             .enabled_on_boot = true,
         },
     },
@@ -178,6 +162,7 @@ static const raf_module_t s_modules[] = {
             .phase_ms        = 5000,
             .priority        = RAF_PRIO_LOW,
             .core            = RAF_CORE_ANY,
+            .stack_size      = 3072,
             .callback        = monitor_task,
             .enabled_on_boot = true,
         },
@@ -437,7 +422,9 @@ void app_main(void)
 #endif
 
     /* raf_com_init HARUS sebelum raf_init: modul aplikasi mendaftarkan
-     * command handler saat raf_app_register_modules() berjalan. */
+     * command handler saat raf_app_register_modules() berjalan.
+     * Catatan keamanan: reboot via MQTT sengaja tidak didaftarkan di v1.0
+     * pada broker publik (pakai UART fisik atau tombol). */
     ESP_ERROR_CHECK(raf_com_init(&s_com_cfg));
 
 #if APP_ENABLE_EVENT_SELFTEST

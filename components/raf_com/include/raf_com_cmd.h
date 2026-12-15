@@ -78,6 +78,8 @@ esp_err_t raf_com_cmd_deinit(void);
 /**
  * @brief Daftarkan handler untuk satu topik (exact match).
  *
+ * STABILITY: STABLE (v1.x).
+ *
  * @retval ESP_ERR_INVALID_STATE sudah start / belum init
  * @retval ESP_ERR_NO_MEM      tabel handler penuh
  */

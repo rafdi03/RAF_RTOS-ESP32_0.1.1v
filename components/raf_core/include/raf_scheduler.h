@@ -106,6 +106,8 @@ typedef struct {
 /**
  * @brief Runtime statistics per task.
  *
+ * STABILITY: EXTENDED (v1.x). Field baru hanya boleh ditambah di akhir.
+ *
  * `stack_high_water` = sisa stack minimum dalam byte
  * (di ESP-IDF `StackType_t` adalah `uint8_t`).
  */
@@ -134,6 +136,8 @@ typedef struct {
 /**
  * @brief Inisialisasi scheduler (mutex, WDT, slot).
  *
+ * STABILITY: STABLE (v1.x). Perubahan breaking hanya di v2.0.
+ *
  * Boleh dipanggil saat state UNINITIALIZED atau STOPPED.
  * Panggilan kedua saat sudah INITIALIZED/RUNNING mengembalikan
  * ESP_ERR_INVALID_STATE.
@@ -143,14 +147,24 @@ esp_err_t raf_init(void);
 /**
  * @brief Daftarkan satu task. Hanya valid sebelum raf_start().
  *
+ * STABILITY: STABLE (v1.x).
+ *
  * @param config        Konfigurasi task (di-copy, tidak disimpan pointer-nya).
  * @param out_task_id   Opsional; menerima ID task (mulai dari 1).
+ *
+ * @retval ESP_OK                task terdaftar
+ * @retval ESP_ERR_INVALID_ARG   callback NULL, period < 1 tick, deadline > period,
+ *                               priority di luar 1..5, atau stack < 2048
+ * @retval ESP_ERR_INVALID_STATE dipanggil sebelum raf_init() atau setelah raf_start()
+ * @retval ESP_ERR_NO_MEM        slot task penuh (RAF_TASK_MAX)
  */
 esp_err_t raf_task_register(const raf_task_config_t *config,
                             raf_task_id_t *out_task_id);
 
 /**
  * @brief Buat semua task FreeRTOS yang sudah terdaftar.
+ *
+ * STABILITY: STABLE (v1.x).
  *
  * Jika salah satu task gagal dibuat, task yang sudah dibuat dihapus
  * dan state menjadi ERROR.
@@ -159,6 +173,8 @@ esp_err_t raf_start(void);
 
 /**
  * @brief Hentikan semua task dan bersihkan resource.
+ *
+ * STABILITY: STABLE (v1.x).
  *
  * Hanya valid saat RUNNING. Tidak boleh dipanggil dari dalam callback
  * task framework (mengembalikan ESP_ERR_INVALID_STATE).

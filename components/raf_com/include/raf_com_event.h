@@ -116,6 +116,8 @@ esp_err_t raf_com_event_deinit(void);
 /**
  * @brief Daftarkan subscriber. HANYA sebelum raf_com_start().
  *
+ * STABILITY: EXTENDED (v1.x).
+ *
  * Satu slot per pemanggilan; event yang sama boleh punya beberapa
  * subscriber (dipanggil berurutan sesuai urutan pendaftaran).
  *

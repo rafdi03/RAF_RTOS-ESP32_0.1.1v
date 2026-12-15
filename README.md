@@ -11,6 +11,35 @@ raf_init()  ->  raf_app_register_modules()  ->  raf_start()
                             priority, core, stack, statistik, enable/disable runtime)
 ```
 
+## 5-Minute Quickstart (Target Onboarding: < 15 Menit)
+
+1. **Clone / buka workspace** `C:\Project_ESP`.
+2. **Edit kredensial WiFi & Device ID** di `main/app_config.h`:
+   ```c
+   #define APP_DEVICE_ID      "esp32-dev-01-a1b2"
+   #define APP_WIFI_SSID      "NamaWiFiAnda"
+   #define APP_WIFI_PASSWORD  "PasswordWiFiAnda"
+   ```
+3. **Build & Flash**:
+   ```powershell
+   .\build.ps1 -p COMx flash monitor
+   ```
+4. **Lihat data masuk di MQTT**:
+   ```powershell
+   & "C:\Program Files\Mosquitto\mosquitto_sub.exe" -h broker.emqx.io -p 1883 -u emqx -P public -t "device/esp32-dev-01-a1b2/#" -v
+   ```
+   Template modul paling ringkas: `examples/hello_module.c`.
+
+### Dokumen Kontrak & Operasional
+
+| Dokumen | Isi |
+|---|---|
+| `docs/GUARANTEES.md` | Budget durasi task, latency event bus (< 100 us), boot time, worst-case |
+| `docs/FAILURE_MODES.md` | Katalog error (Recoverable/Degraded/Fatal) & tabel troubleshooting |
+| `docs/VERSIONING.md` | Kebijakan Semver, stability tier (`STABLE`/`EXTENDED`), desain NVS v1.1 |
+| `docs/TESTING.md` | Cara uji tanpa hardware (QEMU/mock) & verifikasi heap/stack |
+| `docs/RTOS_RULES.md` | Aturan RTOS (R1-R12), event bus (E1-E7), dan hardware |
+
 ## Fitur
 
 | Fitur | Keterangan |
