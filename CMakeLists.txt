@@ -15,6 +15,7 @@ set(COMPONENTS
     raf_app
     raf_utils
     raf_com
+    raf_modules
 )
 
 # Di Windows, beberapa instalasi git (mis. paket scoop minimal) tidak punya

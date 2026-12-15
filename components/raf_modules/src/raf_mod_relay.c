@@ -1,22 +1,12 @@
 /*
- * SPDX-FileCopyrightText: 2026 @rafdi
- * SPDX-License-Identifier: Apache-2.0
- */
-
-/**
- * @file   mod_relay.c
- * @author @rafdi
- * @brief  Implementasi modul relay tunggal (GPIO 4) dengan mutex thread-safe.
+ * raf_mod_relay.c
  *
- * Struktur kode:
- *  - apply_gpio()        : tulis level fisik sesuai RELAY_ACTIVE_LEVEL.
- *  - on_mqtt_relay_cmd() : parser perintah MQTT dari task raf_cmd.
- *  - mod_relay_init()    : konfigurasi GPIO pull-down + state awal OFF.
- *  - mod_relay_set/toggle/is_on/get_status() : akses state dilindungi s_lock.
- *  - mod_relay_task()    : publish state saat berubah atau heartbeat 10 s.
+ *  RAF Modules - Generic Single Relay Implementation
+ *  Created on: 15 Dec 2026
+ *      Author: Rafdi
  */
 
-#include "mod_relay.h"
+#include "raf_mod_relay.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -27,23 +17,24 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 
-#include "app_config.h"
 #include "raf_com.h"
 
-static const char *TAG = "MOD_RELAY";
+static const char *TAG = "RAF_MOD_RELAY";
 
-static SemaphoreHandle_t s_lock = NULL;
-static bool              s_initialized = false;
-static bool              s_on = false;
-static uint32_t          s_changes = 0;
-static char              s_last_src[16] = "boot";
-static bool              s_dirty = true;
-static uint32_t          s_tick_div = 0;
+static raf_mod_relay_cfg_t s_cfg;
+static bool                s_configured = false;
+static bool                s_initialized = false;
+static SemaphoreHandle_t   s_lock = NULL;
+static bool                s_on = false;
+static uint32_t            s_changes = 0;
+static char                s_last_src[16] = "boot";
+static bool                s_dirty = true;
+static uint32_t            s_tick_div = 0;
 
 static void apply_gpio(bool on)
 {
-    const int level = on ? RELAY_ACTIVE_LEVEL : !RELAY_ACTIVE_LEVEL;
-    gpio_set_level((gpio_num_t)PIN_RELAY, level);
+    const int level = on ? s_cfg.active_level : !s_cfg.active_level;
+    gpio_set_level((gpio_num_t)s_cfg.pin, level);
 }
 
 static bool str_contains_ci(const char *haystack, const char *needle)
@@ -81,34 +72,48 @@ static void on_mqtt_relay_cmd(const char *topic, const char *data,
     ESP_LOGI(TAG, "MQTT cmd: %s", buf);
 
     if (str_contains_ci(buf, "toggle")) {
-        mod_relay_toggle("mqtt");
+        raf_mod_relay_toggle("mqtt");
     } else if (strcmp(buf, "1") == 0 || str_contains_ci(buf, "\"on\":true") ||
                str_contains_ci(buf, "\"state\":1") ||
                str_contains_ci(buf, "on")) {
         if (str_contains_ci(buf, "off")) {
-            mod_relay_set(false, "mqtt");
+            raf_mod_relay_set(false, "mqtt");
         } else {
-            mod_relay_set(true, "mqtt");
+            raf_mod_relay_set(true, "mqtt");
         }
     } else if (strcmp(buf, "0") == 0 || str_contains_ci(buf, "\"on\":false") ||
                str_contains_ci(buf, "\"state\":0") ||
                str_contains_ci(buf, "false") ||
                str_contains_ci(buf, "off")) {
-        mod_relay_set(false, "mqtt");
+        raf_mod_relay_set(false, "mqtt");
     } else {
         ESP_LOGW(TAG, "perintah relay tidak dikenal: %s", buf);
     }
 }
 
-esp_err_t mod_relay_init(void)
+esp_err_t raf_mod_relay_configure(const raf_mod_relay_cfg_t *cfg)
 {
+    if (cfg == NULL || cfg->topic_state == NULL || cfg->topic_cmd == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    s_cfg = *cfg;
+    s_configured = true;
+    return ESP_OK;
+}
+
+esp_err_t raf_mod_relay_init(void)
+{
+    if (!s_configured) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
     s_lock = xSemaphoreCreateMutex();
     if (s_lock == NULL) {
         return ESP_ERR_NO_MEM;
     }
 
     gpio_config_t io = {
-        .pin_bit_mask = (1ULL << PIN_RELAY),
+        .pin_bit_mask = (1ULL << s_cfg.pin),
         .mode         = GPIO_MODE_OUTPUT,
         .pull_up_en   = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_ENABLE,
@@ -124,7 +129,7 @@ esp_err_t mod_relay_init(void)
     s_on = false;
     apply_gpio(false);
 
-    err = raf_com_cmd_register(APP_TOPIC_CMD_RELAY, on_mqtt_relay_cmd, NULL);
+    err = raf_com_cmd_register(s_cfg.topic_cmd, on_mqtt_relay_cmd, NULL);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "daftar cmd MQTT gagal: %s", esp_err_to_name(err));
         return err;
@@ -132,11 +137,11 @@ esp_err_t mod_relay_init(void)
 
     s_initialized = true;
     ESP_LOGI(TAG, "init OK (GPIO %d, active=%d, state=OFF)",
-             PIN_RELAY, RELAY_ACTIVE_LEVEL);
+             s_cfg.pin, s_cfg.active_level);
     return ESP_OK;
 }
 
-void mod_relay_set(bool on, const char *source)
+void raf_mod_relay_set(bool on, const char *source)
 {
     if (s_lock != NULL) {
         xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -164,7 +169,7 @@ void mod_relay_set(bool on, const char *source)
              (source != NULL) ? source : "-");
 }
 
-void mod_relay_toggle(const char *source)
+void raf_mod_relay_toggle(const char *source)
 {
     if (s_lock != NULL) {
         xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -189,12 +194,7 @@ void mod_relay_toggle(const char *source)
              (source != NULL) ? source : "-");
 }
 
-bool mod_relay_is_healthy(void)
-{
-    return s_initialized;
-}
-
-bool mod_relay_is_on(void)
+bool raf_mod_relay_is_on(void)
 {
     bool v = false;
     if (s_lock != NULL) {
@@ -207,9 +207,14 @@ bool mod_relay_is_on(void)
     return v;
 }
 
-mod_relay_status_t mod_relay_get_status(void)
+bool raf_mod_relay_is_healthy(void)
 {
-    mod_relay_status_t st;
+    return s_initialized;
+}
+
+raf_mod_relay_status_t raf_mod_relay_get_status(void)
+{
+    raf_mod_relay_status_t st;
     memset(&st, 0, sizeof(st));
 
     if (s_lock != NULL) {
@@ -224,11 +229,10 @@ mod_relay_status_t mod_relay_get_status(void)
     return st;
 }
 
-void mod_relay_task(void *arg)
+void raf_mod_relay_task(void *arg)
 {
     (void)arg;
 
-    /* Publish segera saat berubah, atau heartbeat tiap 10 detik. */
     s_tick_div++;
     bool should_pub = false;
 
@@ -255,6 +259,6 @@ void mod_relay_task(void *arg)
                  "{\"state\":%d,\"on\":%s,\"src\":\"%s\",\"changes\":%lu}",
                  on ? 1 : 0, on ? "true" : "false", src,
                  (unsigned long)changes);
-        (void)raf_com_publish(APP_TOPIC_RELAY, payload, 0);
+        (void)raf_com_publish(s_cfg.topic_state, payload, 0);
     }
 }

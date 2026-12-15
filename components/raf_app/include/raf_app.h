@@ -15,6 +15,8 @@
 
 #include "esp_err.h"
 #include "raf_core.h"
+#include "raf_app_isr.h"
+#include "raf_app_runner.h"
 #include <stdbool.h>
 #include <stddef.h>
 

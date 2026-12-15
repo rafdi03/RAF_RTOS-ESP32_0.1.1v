@@ -1,32 +1,20 @@
 /*
- * SPDX-FileCopyrightText: 2026 @rafdi
- * SPDX-License-Identifier: Apache-2.0
- */
-
-/**
- * @file   main.c
- * @author @rafdi
- * @brief  Entry point aplikasi RAF Framework untuk ESP32.
+ * main.c
  *
- * Struktur alur boot:
- *  1. Jembatan konfigurasi app_config.h -> raf_com_cfg_t (s_com_cfg).
- *  2. raf_com_init() sebelum raf_app_register_modules() agar modul dapat
- *     mendaftarkan command handler MQTT saat init.
- *  3. raf_init() -> raf_app_register_modules(s_modules) -> raf_start().
- *  4. raf_com_start() mengaktifkan event bus, WiFi, netmgr, buffer, cmd,
- *     MQTT, dan health beacon.
- *  5. Modul aktif: relay, imu (opsional), lcd (opsional), uart, monitor.
+ *  RAF Framework - Boot Wrapper
+ *  Created on: 15 Dec 2026
+ *      Author: Rafdi
+ *
+ *  Membaca konfigurasi dari app_config.h ke raf_app_cfg_t lalu
+ *  memanggil raf_app_boot(). Seluruh modul, task, dan interrupt
+ *  dikelola di components/raf_app dan components/raf_modules.
  */
 
 #include "raf_core.h"
 #include "raf_app.h"
-#include "raf_utils.h"
 #include "raf_com.h"
 #include "app_config.h"
-#include "mod_relay.h"
-#include "mod_imu.h"
-#include "mod_lcd.h"
-#include "mod_uart.h"
+#include "driver/i2c_master.h"
 #include "esp_log.h"
 
 #if APP_ENABLE_INIT_SELFTEST || APP_ENABLE_EVENT_SELFTEST || APP_ENABLE_COM_SELFTEST
@@ -38,6 +26,75 @@
 
 static const char *TAG = "MAIN";
 
+static const raf_app_cfg_t s_app_cfg = {
+    .com = {
+        .device_id    = APP_DEVICE_ID,
+        .device_model = APP_DEVICE_MODEL,
+        .fw_version   = APP_FW_VERSION,
+        .wifi = {
+            .enabled        = APP_ENABLE_WIFI,
+            .ssid           = APP_WIFI_SSID,
+            .password       = APP_WIFI_PASSWORD,
+            .retry_max      = APP_WIFI_RETRY_MAX,
+            .retry_delay_ms = APP_WIFI_RETRY_DELAY_MS,
+        },
+        .mqtt = {
+            .uri         = APP_MQTT_URI,
+            .user        = APP_MQTT_USER,
+            .pass        = APP_MQTT_PASS,
+            .keepalive_s = APP_MQTT_KEEPALIVE_S,
+            .lwt_topic   = APP_MQTT_LWT_TOPIC,
+            .lwt_online  = APP_MQTT_LWT_ONLINE,
+            .lwt_offline = APP_MQTT_LWT_OFFLINE,
+        },
+        .buffer = {
+            .buffer_bytes    = BUFFER_SIZE_BYTES,
+            .ttl_ms          = BUFFER_TTL_MS,
+            .cmd_queue_depth = CMD_QUEUE_DEPTH,
+        },
+        .health = {
+            .topic           = APP_TOPIC_HEALTH,
+            .qos             = 0,
+            .period_ms       = PERIOD_HEALTH_MS,
+            .warn_heap_bytes = APP_HEAP_MIN_WARN_BYTES,
+        },
+        .uart = {
+            .enabled         = true,
+            .port_num        = UART_PORT_NUM,
+            .tx_pin          = PIN_UART_TX,
+            .rx_pin          = PIN_UART_RX,
+            .baud            = UART_BAUD,
+        },
+    },
+#if RAF_HAS_MOD_RELAY
+    .relay = {
+        .pin          = PIN_RELAY,
+        .active_level = RELAY_ACTIVE_LEVEL,
+        .topic_state  = APP_TOPIC_RELAY,
+        .topic_cmd    = APP_TOPIC_CMD_RELAY,
+    },
+#endif
+#if RAF_HAS_MOD_IMU
+    .imu = {
+        .i2c_port  = I2C_NUM_1,
+        .sda_pin   = PIN_IMU_SDA,
+        .scl_pin   = PIN_IMU_SCL,
+        .i2c_addr  = IMU_I2C_ADDR,
+        .alert_g   = IMU_ALERT_G,
+        .topic_imu = APP_TOPIC_IMU,
+    },
+#endif
+#if RAF_HAS_MOD_LCD
+    .lcd = {
+        .i2c_port = I2C_NUM_0,
+        .sda_pin  = PIN_LCD_SDA,
+        .scl_pin  = PIN_LCD_SCL,
+        .i2c_addr = LCD_I2C_ADDR,
+    },
+#endif
+};
+
+#if APP_ENABLE_INIT_SELFTEST
 static const raf_com_cfg_t s_com_cfg = {
     .device_id    = APP_DEVICE_ID,
     .device_model = APP_DEVICE_MODEL,
@@ -70,99 +127,7 @@ static const raf_com_cfg_t s_com_cfg = {
         .warn_heap_bytes = APP_HEAP_MIN_WARN_BYTES,
     },
 };
-
-static void monitor_task(void *arg)
-{
-    (void)arg;
-
-    ESP_LOGI(TAG, "module health: relay=%d imu=%d lcd=%d uart=%d",
-             mod_relay_is_healthy() ? 1 : 0,
-             mod_imu_is_healthy() ? 1 : 0,
-             mod_lcd_is_healthy() ? 1 : 0,
-             mod_uart_is_healthy() ? 1 : 0);
-    raf_print_stats();
-}
-
-static const raf_module_t s_modules[] = {
-    {
-        .name     = "relay",
-        .required = true,
-        .init     = mod_relay_init,
-        .task = {
-            .name            = "relay",
-            .period_ms       = PERIOD_RELAY_MS,
-            .phase_ms        = 50,
-            .deadline_ms     = 200,
-            .priority        = RAF_PRIO_HIGH,
-            .core            = RAF_CORE_ANY,
-            .stack_size      = 4096,
-            .callback        = mod_relay_task,
-            .enabled_on_boot = true,
-        },
-    },
-    {
-        .name     = "imu",
-        .required = false,
-        .init     = mod_imu_init,
-        .task = {
-            .name            = "imu",
-            .period_ms       = PERIOD_IMU_MS,
-            .phase_ms        = 100,
-            .deadline_ms     = 50,
-            .priority        = RAF_PRIO_MID,
-            .core            = RAF_CORE_ANY,
-            .stack_size      = 4096,
-            .callback        = mod_imu_task,
-            .enabled_on_boot = true,
-        },
-    },
-    {
-        .name     = "lcd",
-        .required = false,
-        .init     = mod_lcd_init,
-        .task = {
-            .name            = "lcd",
-            .period_ms       = PERIOD_LCD_MS,
-            .phase_ms        = 150,
-            .deadline_ms     = 200,
-            .priority        = RAF_PRIO_LOW,
-            .core            = RAF_CORE_ANY,
-            .stack_size      = 4096,
-            .callback        = mod_lcd_task,
-            .enabled_on_boot = true,
-        },
-    },
-    {
-        .name     = "uart",
-        .required = true,
-        .init     = mod_uart_init,
-        .task = {
-            .name            = "uart",
-            .period_ms       = PERIOD_UART_MS,
-            .phase_ms        = 200,
-            .deadline_ms     = 40,
-            .priority        = RAF_PRIO_MID,
-            .core            = RAF_CORE_ANY,
-            .stack_size      = 4096,
-            .callback        = mod_uart_task,
-            .enabled_on_boot = true,
-        },
-    },
-    {
-        .name     = "monitor",
-        .required = false,
-        .task = {
-            .name            = "monitor",
-            .period_ms       = 10000,
-            .phase_ms        = 5000,
-            .priority        = RAF_PRIO_LOW,
-            .core            = RAF_CORE_ANY,
-            .stack_size      = 3072,
-            .callback        = monitor_task,
-            .enabled_on_boot = true,
-        },
-    },
-};
+#endif
 
 /* ============================================================
  * SELF-TEST - dijalankan hanya bila flag di app_config.h = 1.
@@ -416,31 +381,15 @@ void app_main(void)
     run_init_selftest();          /* config invalid tidak merusak state */
 #endif
 
-    /* raf_com_init wajib sebelum raf_app_register_modules agar modul
-     * dapat mendaftarkan handler MQTT; reboot via MQTT dinonaktifkan
-     * di v1.0 pada broker publik demi keamanan (gunakan UART/tombol). */
-    ESP_ERROR_CHECK(raf_com_init(&s_com_cfg));
+    ESP_ERROR_CHECK(raf_app_boot(&s_app_cfg));
 
 #if APP_ENABLE_EVENT_SELFTEST
     selftest_subscribe();
-#endif
-
-#if APP_ENABLE_COM_SELFTEST
-    ESP_ERROR_CHECK(raf_com_cmd_register("device/test/cmd",
-                                         com_selftest_cmd_cb, NULL));
-#endif
-
-    ESP_ERROR_CHECK(raf_init());
-    ESP_ERROR_CHECK(raf_app_register_modules(
-        s_modules, sizeof(s_modules) / sizeof(s_modules[0])));
-    ESP_ERROR_CHECK(raf_start());
-    ESP_ERROR_CHECK(raf_com_start());
-
-#if APP_ENABLE_EVENT_SELFTEST
     selftest_run();
 #endif
 
 #if APP_ENABLE_COM_SELFTEST
+    (void)raf_com_cmd_register("device/test/cmd", com_selftest_cmd_cb, NULL);
     if (xTaskCreate(com_selftest_task, "raf_com_test", 4096, NULL, 1,
                     NULL) != pdPASS) {
         ESP_LOGE(TAG, "[com-selftest] gagal membuat task");

@@ -5,24 +5,24 @@ supaya anggota tim bisa langsung memakai tanpa membaca seluruh source.
 
 ---
 
-## 1. Peta Modul
+## 1. Peta Modul & Alur Kerja Developer
 
 ```
-main
- ├── raf_core   -> esp_timer, esp_task_wdt, freertos
- ├── raf_app    -> raf_core
- └── raf_utils  -> esp_ringbuf, esp_rom_crc, freertos
-
-raf_com (dibuild sejak Fase 1; event bus 2a, WiFi 2b, netmgr 2c)
- ├── raf_core, raf_utils
- ├── esp_wifi, esp_event, esp_netif, nvs_flash
- ├── mqtt, esp_http_client, esp_http_server      (Fase 3/6)
- ├── esp_https_ota, app_update                   (v1.1)
- └── espressif__esp_modem                        (v1.1, GSM)
+main (hanya app_config.h + main.c boot wrapper)
+ └── raf_app (pusat kendali: raf_app_runner.c + raf_app_isr.c)
+      ├── raf_core     -> esp_timer, esp_task_wdt (TWDT), freertos
+      ├── raf_modules  -> driver perangkat keras independen (relay, imu, lcd)
+      ├── raf_utils    -> esp_ringbuf, esp_rom_crc, kalman 1D, freertos
+      └── raf_com      -> event bus, WiFi, netmgr, buffer, cmd, MQTT, health, UART
 ```
 
-`raf_app` sengaja "tipis": ia tidak tahu apa itu sensor, relay, atau LCD. Ia hanya
-menerima deskripsi modul dan memanggil `raf_task_register()`.
+- **`main/`** hanya berisi `app_config.h` (kredensial & pin) dan `main.c` (memanggil `raf_app_boot()`).
+- **`components/raf_modules/`** berisi modul perangkat keras yang berdiri sendiri (memakai `file(GLOB)` dan `#if __has_include`, sehingga menghapus modul tidak menyebabkan error kompilasi).
+- **`components/raf_app/src/raf_app_runner.c`** adalah **pusat kendali tunggal** untuk:
+  1. Menyalakan komunikasi (`raf_com_init` / `raf_com_start`).
+  2. Memasang GPIO interrupt aman-RTOS (`raf_app_isr_init` + `raf_app_isr_attach`, delegasi dari ISR ke task `raf_isr`).
+  3. Mengaktifkan scheduler & **TWDT** (`raf_init` / `raf_start`; sedangkan **IWDT** dikelola otomatis oleh kernel ESP-IDF di `sdkconfig`).
+  4. Mengatur urutan, perioda (`period_ms`), prioritas (`RAF_PRIO_*`), dan logika antar modul pada array `modules[]`.
 
 ---
 

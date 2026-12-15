@@ -62,29 +62,31 @@ raf_init()  ->  raf_app_register_modules()  ->  raf_start()
 
 ```
 .
-├── CMakeLists.txt          # whitelist component (main, raf_core, raf_app, raf_utils, raf_com)
+├── CMakeLists.txt          # whitelist component (main, raf_core, raf_app, raf_utils, raf_com, raf_modules)
 ├── sdkconfig               # konfigurasi ESP-IDF
 ├── main/
-│   ├── app_config.h        # ★ SATU-SATUNYA file konfigurasi (credential, pin, perioda)
-│   ├── main.c              # boot + jembatan app_config.h -> raf_com_cfg_t
+│   ├── app_config.h        # ★ SATU-SATUNYA file konfigurasi (credential, pin)
+│   ├── main.c              # boot wrapper tipis -> panggil raf_app_boot()
 │   └── CMakeLists.txt
 ├── components/
-│   ├── raf_core/           # scheduler + konfigurasi (JANTUNG framework)
-│   ├── raf_app/            # registry modul aplikasi
-│   ├── raf_utils/          # ring buffer, CRC, Kalman
-│   └── raf_com/            # komunikasi — Fase 3a: event bus + WiFi + netmgr + buffer + cmd + MQTT
+│   ├── raf_core/           # scheduler + TWDT + statistik (JANTUNG framework)
+│   ├── raf_app/            # PUSAT KENDALI APLIKASI: raf_app_runner.c (task, logika) + raf_app_isr.c (ISR)
+│   ├── raf_modules/        # modul perangkat keras independen (relay, imu, lcd)
+│   ├── raf_utils/          # ring buffer, CRC, Kalman 1D
+│   └── raf_com/            # komunikasi: event bus, WiFi, netmgr, buffer, cmd, MQTT, health, UART
 ├── legacy/
 │   └── raf_com_legacy/     # kode raf_com lama, TIDAK dibuild (referensi saja)
 ├── examples/
-│   └── sensor_module_example.c   # template modul siap copy-paste
-├── backup/
-│   └── Project_ESP_v0.9_stable.zip
+│   ├── hello_module.c      # template modul minimal (< 5 menit)
+│   └── test_skeleton.c     # template unit-test modul user
 └── docs/
+    ├── GUARANTEES.md       # budget eksekusi, latency, boot time, worst-case
+    ├── FAILURE_MODES.md    # katalog error & matriks troubleshooting
+    ├── VERSIONING.md       # Semver, stability tier, desain config NVS v1.1
+    ├── TESTING.md          # panduan uji tanpa hardware (QEMU/mock) & memori
     ├── STRUKTUR.md         # detail arsitektur & API
     ├── RTOS_RULES.md       # R1-R12 + event bus E1-E7 + hardware
-    ├── FASE1_KENDALA.md    # apa yang sudah/belum diuji + checklist hardware
-    ├── RENCANA_RAF_COM.md  # rencana restrukturisasi raf_com
-    └── LAPORAN_PERBAIKAN.md
+    └── FASE1_KENDALA.md    # checklist verifikasi hardware
 ```
 
 ## Build & Flash
@@ -161,6 +163,18 @@ ESP_ERROR_CHECK(raf_init());                 // scheduler + WDT
 ESP_ERROR_CHECK(raf_app_register_modules(...));
 ESP_ERROR_CHECK(raf_start());
 ```
+
+## Alur Kerja Developer — Pusat Kendali di `raf_app`
+
+Anda tidak perlu mengedit `main.c` saat mengembangkan atau melakukan *troubleshooting*:
+
+| Tugas | File yang Dibuka |
+|---|---|
+| Ubah WiFi, MQTT, pin GPIO/I2C/UART | `main/app_config.h` |
+| Tambah driver sensor/aktuator baru (independen, plug-and-play) | `components/raf_modules/` |
+| Atur urutan task, `period_ms`, `priority` (`RAF_PRIO_*`), `core`, logika antar modul | `components/raf_app/src/raf_app_runner.c` |
+| Pasang interrupt GPIO aman-RTOS (`raf_app_isr_attach`) | `components/raf_app/src/raf_app_runner.c` |
+| Pantau Watchdog (TWDT otomatis oleh `raf_core`, IWDT oleh kernel ESP-IDF) | Dipanggil dari `raf_app_boot()` di `raf_app_runner.c` |
 
 ## Cara Menambah Modul (pola wajib)
 

@@ -36,6 +36,7 @@
 #include "raf_com_wifi.h"
 #include "raf_com_buffer.h"
 #include "raf_com_cmd.h"
+#include "raf_com_uart.h"
 
 static const char *TAG = "RAF_COM";
 
@@ -181,6 +182,20 @@ esp_err_t raf_com_init(const raf_com_cfg_t *cfg)
         return err;
     }
 
+    err = raf_com_uart_init(&s_cfg);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "uart init gagal: %s", esp_err_to_name(err));
+        (void)raf_com_cmd_deinit();
+        (void)raf_com_buffer_deinit();
+        (void)raf_com_netmgr_deinit();
+        (void)raf_com_wifi_deinit();
+        (void)raf_com_event_deinit();
+        vSemaphoreDelete(s_lock);
+        s_lock  = NULL;
+        s_state = RAF_COM_STATE_ERROR;
+        return err;
+    }
+
     s_init_time_us = esp_timer_get_time();
     s_state        = RAF_COM_STATE_INITIALIZED;
 
@@ -285,6 +300,21 @@ esp_err_t raf_com_start(void)
         return err;
     }
 
+    err = raf_com_uart_start();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "raf_com_start: uart gagal: %s",
+                 esp_err_to_name(err));
+        (void)raf_com_uart_stop();
+        (void)raf_com_health_stop();
+        (void)raf_com_mqtt_stop();
+        (void)raf_com_cmd_stop();
+        (void)raf_com_buffer_stop();
+        (void)raf_com_wifi_stop();
+        (void)raf_com_netmgr_stop();
+        (void)raf_com_event_stop();
+        return err;
+    }
+
     s_state = RAF_COM_STATE_RUNNING;
 
     ESP_LOGI(TAG, "start OK - state RUNNING (%s)",
@@ -311,6 +341,7 @@ esp_err_t raf_com_stop(void)
      *   4. hentikan event bus (setelah ini tidak ada publish)
      *   5. baru lepas resource (queue, driver, event group)
      */
+    (void)raf_com_uart_stop();
     (void)raf_com_netmgr_stop();
     (void)raf_com_wifi_stop();
     (void)raf_com_mqtt_stop();
@@ -325,6 +356,7 @@ esp_err_t raf_com_stop(void)
         return err;
     }
 
+    (void)raf_com_uart_deinit();
     (void)raf_com_event_deinit();
     (void)raf_com_netmgr_deinit();
     (void)raf_com_wifi_deinit();

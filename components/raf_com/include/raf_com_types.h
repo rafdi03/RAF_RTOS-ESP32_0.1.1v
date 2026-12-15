@@ -112,6 +112,14 @@ typedef struct {
         uint32_t    period_ms;  /* interval task */
         uint32_t    warn_heap_bytes; /* batas ambang warning heap */
     } health;
+
+    struct {
+        bool        enabled;
+        int         port_num;
+        int         tx_pin;
+        int         rx_pin;
+        int         baud;
+    } uart;
 } raf_com_cfg_t;
 
 /* ============================================================
