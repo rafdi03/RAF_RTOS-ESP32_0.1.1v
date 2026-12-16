@@ -76,7 +76,7 @@ static void health_task(void *arg)
     (void)arg;
 
     const raf_com_cfg_t *cfg = raf_com_get_config();
-    if (cfg == NULL ||
+    if (cfg == NULL || !cfg->health.enabled ||
         cfg->health.topic == NULL || cfg->health.topic[0] == '\0') {
         vTaskDelete(NULL);
         return;
@@ -139,6 +139,10 @@ esp_err_t raf_com_health_start(void)
     }
 
     const raf_com_cfg_t *cfg = raf_com_get_config();
+    if (cfg != NULL && !cfg->health.enabled) {
+        ESP_LOGI(TAG, "Health beacon dinonaktifkan");
+        return ESP_OK;
+    }
     if (cfg == NULL ||
         cfg->health.topic == NULL || cfg->health.topic[0] == '\0') {
         ESP_LOGE(TAG, "health start: config belum ada topik");

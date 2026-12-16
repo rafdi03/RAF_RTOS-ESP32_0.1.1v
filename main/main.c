@@ -14,7 +14,6 @@
 #include "raf_app.h"
 #include "raf_com.h"
 #include "app_config.h"
-#include "driver/i2c_master.h"
 #include "esp_log.h"
 
 #if APP_ENABLE_INIT_SELFTEST || APP_ENABLE_EVENT_SELFTEST || APP_ENABLE_COM_SELFTEST
@@ -28,6 +27,7 @@ static const char *TAG = "MAIN";
 
 static const raf_app_cfg_t s_app_cfg = {
     .com = {
+        .enabled      = APP_ENABLE_COM,
         .device_id    = APP_DEVICE_ID,
         .device_model = APP_DEVICE_MODEL,
         .fw_version   = APP_FW_VERSION,
@@ -39,6 +39,7 @@ static const raf_app_cfg_t s_app_cfg = {
             .retry_delay_ms = APP_WIFI_RETRY_DELAY_MS,
         },
         .mqtt = {
+            .enabled     = APP_ENABLE_MQTT,
             .uri         = APP_MQTT_URI,
             .user        = APP_MQTT_USER,
             .pass        = APP_MQTT_PASS,
@@ -53,40 +54,49 @@ static const raf_app_cfg_t s_app_cfg = {
             .cmd_queue_depth = CMD_QUEUE_DEPTH,
         },
         .health = {
+            .enabled         = APP_ENABLE_HEALTH,
             .topic           = APP_TOPIC_HEALTH,
             .qos             = 0,
             .period_ms       = PERIOD_HEALTH_MS,
             .warn_heap_bytes = APP_HEAP_MIN_WARN_BYTES,
         },
         .uart = {
-            .enabled         = true,
+            .enabled         = APP_ENABLE_UART,
             .port_num        = UART_PORT_NUM,
             .tx_pin          = PIN_UART_TX,
             .rx_pin          = PIN_UART_RX,
             .baud            = UART_BAUD,
+        },
+        .can = {
+            .enabled         = APP_ENABLE_CAN,
+            .tx_pin          = PIN_CAN_TX,
+            .rx_pin          = PIN_CAN_RX,
+            .bitrate_kbps    = CAN_BITRATE_KBPS,
+            .tx_id           = CAN_TX_ID,
+            .rx_id           = CAN_RX_ID,
         },
     },
 #if RAF_HAS_MOD_RELAY
     .relay = {
         .pin          = PIN_RELAY,
         .active_level = RELAY_ACTIVE_LEVEL,
-        .topic_state  = APP_TOPIC_RELAY,
-        .topic_cmd    = APP_TOPIC_CMD_RELAY,
     },
+    .topic_relay_state = APP_TOPIC_RELAY,
+    .topic_relay_cmd   = APP_TOPIC_CMD_RELAY,
 #endif
 #if RAF_HAS_MOD_IMU
     .imu = {
-        .i2c_port  = I2C_NUM_1,
-        .sda_pin   = PIN_IMU_SDA,
-        .scl_pin   = PIN_IMU_SCL,
-        .i2c_addr  = IMU_I2C_ADDR,
-        .alert_g   = IMU_ALERT_G,
-        .topic_imu = APP_TOPIC_IMU,
+        .i2c_port = I2C_PORT_IMU,
+        .sda_pin  = PIN_IMU_SDA,
+        .scl_pin  = PIN_IMU_SCL,
+        .i2c_addr = IMU_I2C_ADDR,
     },
+    .imu_alert_g = IMU_ALERT_G,
+    .topic_imu   = APP_TOPIC_IMU,
 #endif
 #if RAF_HAS_MOD_LCD
     .lcd = {
-        .i2c_port = I2C_NUM_0,
+        .i2c_port = I2C_PORT_LCD,
         .sda_pin  = PIN_LCD_SDA,
         .scl_pin  = PIN_LCD_SCL,
         .i2c_addr = LCD_I2C_ADDR,
@@ -96,6 +106,7 @@ static const raf_app_cfg_t s_app_cfg = {
 
 #if APP_ENABLE_INIT_SELFTEST
 static const raf_com_cfg_t s_com_cfg = {
+    .enabled      = true,
     .device_id    = APP_DEVICE_ID,
     .device_model = APP_DEVICE_MODEL,
     .fw_version   = APP_FW_VERSION,
@@ -107,6 +118,7 @@ static const raf_com_cfg_t s_com_cfg = {
         .retry_delay_ms = APP_WIFI_RETRY_DELAY_MS,
     },
     .mqtt = {
+        .enabled     = true,
         .uri         = APP_MQTT_URI,
         .user        = APP_MQTT_USER,
         .pass        = APP_MQTT_PASS,
@@ -121,6 +133,7 @@ static const raf_com_cfg_t s_com_cfg = {
         .cmd_queue_depth = CMD_QUEUE_DEPTH,
     },
     .health = {
+        .enabled         = true,
         .topic           = APP_TOPIC_HEALTH,
         .qos             = 0,
         .period_ms       = PERIOD_HEALTH_MS,

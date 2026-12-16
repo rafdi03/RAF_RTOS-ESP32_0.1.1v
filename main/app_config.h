@@ -5,23 +5,27 @@
  *  Created on: 15 Dec 2026
  *      Author: Rafdi
  *
- *  Berisi identitas device, kredensial WiFi/MQTT, pemetaan pin hardware
- *  (I2C0 LCD, I2C1 IMU, UART1, Relay), threshold, dan buffer.
+ *  Berisi identitas device, switch fitur, kredensial WiFi/MQTT, topik,
+ *  perioda task, dan threshold aplikasi. Pemetaan pin board ada di bsp_board.h.
  *  Wajib ASCII murni agar idf.py tidak error pada console Windows cp1252.
  */
 
 #pragma once
 
-// ============ TARGET BOARD ============
-// v1.0 default: ESP32-WROOM-32.
-// Untuk WROVER (PSRAM memakai GPIO 16/17) aktifkan APP_BOARD_WROVER;
-// pin LCD otomatis pindah ke 21/22.
-// #define APP_BOARD_WROVER
+#include "bsp_board.h"
 
 // ============ IDENTITAS DEVICE ============
 #define APP_DEVICE_ID "esp32-dev-01-a1b2"
 #define APP_DEVICE_MODEL "raf-generic-v1"
 #define APP_FW_VERSION "1.0.0"
+
+// ============ MASTER SWITCH KOMUNIKASI (RAF_COM) ============
+// Cukup ubah di sini (app_config.h) untuk mengaktifkan/mematikan fitur:
+#define APP_ENABLE_COM      1   // 1 = raf_com aktif, 0 = seluruh raf_com mati
+#define APP_ENABLE_MQTT     1   // 1 = MQTT client aktif
+#define APP_ENABLE_HEALTH   1   // 1 = Health beacon JSON aktif
+#define APP_ENABLE_UART     1   // 1 = UART link aktif
+#define APP_ENABLE_CAN      1   // 1 = CAN Bus (TWAI) link aktif
 
 // ============ WIFI (STA) ============
 // 1 = WiFi aktif. Set 0 untuk uji QEMU / board tanpa RF: driver WiFi
@@ -50,57 +54,26 @@
 #define APP_TOPIC_CMD_RELAY APP_TOPIC_PREFIX "/relay/cmd"
 #define APP_TOPIC_CMD_REBOOT APP_TOPIC_PREFIX "/cmd/reboot"
 
-// ============ PIN - I2C BUS 0 (LCD) ============
-#if defined(APP_BOARD_WROVER)
-// WROVER: GPIO 16/17 dipakai PSRAM. LCD pindah ke 21/22.
-#define PIN_LCD_SDA 		22
-#define PIN_LCD_SCL 		21
-#else
-// WROOM: default v1.0
-#define PIN_LCD_SDA 		17
-#define PIN_LCD_SCL 		16
-#endif
-#define LCD_I2C_ADDR 		0x27
-#define LCD_COLS 			16
-#define LCD_ROWS			2
-
-// ============ PIN - I2C BUS 1 (IMU) ============
-#define PIN_IMU_SDA 		14
-#define PIN_IMU_SCL 		27
-#define IMU_I2C_ADDR 		0x68 
-
-// ============ PIN - UART ============
-#define PIN_UART_RX 		5 
-#define PIN_UART_TX 		18
-#define UART_PORT_NUM 		1
-#define UART_BAUD 			115200
-
-// ============ PIN - RELAY (TUNGGAL) ============
-#define PIN_RELAY 			4
-#define RELAY_ACTIVE_LEVEL                                                     \
-	1 // 1=active-high, 0=active-low
-	  // wajib pull-down 10k ohm ke GND
-
 // ============ PERIODA TASK (ms) ============
-#define PERIOD_IMU_MS 		100
-#define PERIOD_LCD_MS 		500
-#define PERIOD_UART_MS 		50
-#define PERIOD_RELAY_MS 	1000
-#define PERIOD_HEALTH_MS	30000
+#define PERIOD_IMU_MS       100
+#define PERIOD_LCD_MS       500
+#define PERIOD_UART_MS      50
+#define PERIOD_RELAY_MS     1000
+#define PERIOD_HEALTH_MS    30000
 
 // ============ THRESHOLD & BUFFER ============
-#define IMU_ALERT_G 		2.5f
-#define BUFFER_SIZE_BYTES 	4096 	
-#define BUFFER_TTL_MS 		600000  
-#define CMD_QUEUE_DEPTH 	8	   
+#define IMU_ALERT_G         2.5f
+#define BUFFER_SIZE_BYTES   4096
+#define BUFFER_TTL_MS       600000
+#define CMD_QUEUE_DEPTH     8
 
 // ============ WDT & STABILITY ============
-#define APP_WDT_TIMEOUT_MS 			15000
-#define APP_HEAP_MIN_WARN_BYTES 	30000
+#define APP_WDT_TIMEOUT_MS      15000
+#define APP_HEAP_MIN_WARN_BYTES 30000
 
 // ============ SELF-TEST (compile-time) ============
 // Nyalakan sementara untuk verifikasi tanpa hardware, lalu balikkan ke 0
 // sebelum rilis. Init-selftest aman: config invalid TIDAK merusak state.
-#define APP_ENABLE_INIT_SELFTEST 	0
-#define APP_ENABLE_EVENT_SELFTEST 	0
-#define APP_ENABLE_COM_SELFTEST 	0 
+#define APP_ENABLE_INIT_SELFTEST    0
+#define APP_ENABLE_EVENT_SELFTEST   0
+#define APP_ENABLE_COM_SELFTEST     0

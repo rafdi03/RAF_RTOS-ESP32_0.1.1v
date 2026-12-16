@@ -14,6 +14,7 @@ set(COMPONENTS
     raf_core
     raf_app
     raf_utils
+    raf_hal
     raf_com
     raf_modules
 )

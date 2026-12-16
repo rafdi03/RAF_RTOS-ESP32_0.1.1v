@@ -1,7 +1,7 @@
 /*
  * raf_com_uart.c
  *
- *  RAF Com - Non-Blocking UART Implementation
+ *  RAF Com - Non-Blocking UART Service (via RAF HAL)
  *  Created on: 15 Dec 2026
  *      Author: Rafdi
  */
@@ -10,11 +10,12 @@
 
 #include <string.h>
 
-#include "driver/uart.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+
+#include "raf_hal_uart.h"
 
 static const char *TAG = "RAF_UART";
 
@@ -38,14 +39,13 @@ static void uart_rx_task(void *arg)
     (void)arg;
 
     while (s_running) {
-        size_t buffered = 0;
-        if (uart_get_buffered_data_len((uart_port_t)s_port, &buffered) == ESP_OK &&
-            buffered > 400U) {
+        const size_t buffered = raf_hal_uart_available(s_port);
+        if (buffered > 400U) {
             ESP_LOGW(TAG, "RX buffer hampir penuh: %u byte", (unsigned)buffered);
         }
 
         uint8_t rx_buf[64];
-        int n = uart_read_bytes((uart_port_t)s_port, rx_buf, sizeof(rx_buf), 0);
+        int n = raf_hal_uart_read(s_port, rx_buf, sizeof(rx_buf), 0);
         for (int i = 0; i < n; i++) {
             const char ch = (char)rx_buf[i];
             if (ch == '\r' || ch == '\n') {
@@ -98,31 +98,16 @@ esp_err_t raf_com_uart_init(const raf_com_cfg_t *cfg)
     }
 
     s_port = cfg->uart.port_num;
-    const uart_config_t ucfg = {
-        .baud_rate  = cfg->uart.baud,
-        .data_bits  = UART_DATA_8_BITS,
-        .parity     = UART_PARITY_DISABLE,
-        .stop_bits  = UART_STOP_BITS_1,
-        .flow_ctrl  = UART_HW_FLOWCTRL_DISABLE,
-        .source_clk = UART_SCLK_DEFAULT,
+    const raf_hal_uart_cfg_t hcfg = {
+        .port        = s_port,
+        .tx_pin      = cfg->uart.tx_pin,
+        .rx_pin      = cfg->uart.rx_pin,
+        .baud        = cfg->uart.baud,
+        .rx_buf_size = UART_RX_BUF_SIZE,
     };
 
-    esp_err_t err = uart_driver_install((uart_port_t)s_port,
-                                        UART_RX_BUF_SIZE, 0, 0, NULL, 0);
+    esp_err_t err = raf_hal_uart_init(&hcfg);
     if (err != ESP_OK) {
-        vSemaphoreDelete(s_tx_lock);
-        s_tx_lock = NULL;
-        return err;
-    }
-
-    err = uart_param_config((uart_port_t)s_port, &ucfg);
-    if (err == ESP_OK) {
-        err = uart_set_pin((uart_port_t)s_port,
-                           cfg->uart.tx_pin, cfg->uart.rx_pin,
-                           UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
-    }
-    if (err != ESP_OK) {
-        uart_driver_delete((uart_port_t)s_port);
         vSemaphoreDelete(s_tx_lock);
         s_tx_lock = NULL;
         return err;
@@ -174,7 +159,7 @@ esp_err_t raf_com_uart_deinit(void)
     if (!s_initialized) {
         return ESP_OK;
     }
-    (void)uart_driver_delete((uart_port_t)s_port);
+    (void)raf_hal_uart_deinit(s_port);
     if (s_tx_lock != NULL) {
         vSemaphoreDelete(s_tx_lock);
         s_tx_lock = NULL;
@@ -200,7 +185,9 @@ esp_err_t raf_com_uart_write_str(const char *str)
     }
 
     xSemaphoreTake(s_tx_lock, portMAX_DELAY);
-    const int written = uart_write_bytes((uart_port_t)s_port, str, strlen(str));
+    const int written = raf_hal_uart_write(s_port,
+                                           (const uint8_t *)str,
+                                           strlen(str));
     xSemaphoreGive(s_tx_lock);
 
     return (written >= 0) ? ESP_OK : ESP_FAIL;

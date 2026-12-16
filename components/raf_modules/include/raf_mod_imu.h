@@ -1,7 +1,7 @@
 /*
  * raf_mod_imu.h
  *
- *  RAF Modules - Generic MPU6050 IMU (I2C Master + Kalman 1D)
+ *  RAF Modules - Generic MPU6050 IMU Device Driver (Handle-Based, Layer 2)
  *  Created on: 15 Dec 2026
  *      Author: Rafdi
  */
@@ -14,18 +14,19 @@
 
 #include "esp_err.h"
 
+#include "raf_hal_i2c.h"
+#include "raf_kalman.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 typedef struct {
-    int         i2c_port;
-    int         sda_pin;
-    int         scl_pin;
-    uint8_t     i2c_addr;
-    float       alert_g;
-    const char *topic_imu;
-} raf_mod_imu_cfg_t;
+    int     i2c_port;
+    int     sda_pin;
+    int     scl_pin;
+    uint8_t i2c_addr;
+} raf_imu_cfg_t;
 
 typedef struct {
     bool     valid;
@@ -33,16 +34,28 @@ typedef struct {
     float    ay;
     float    az;
     float    mag_g;
-    bool     alert;
     uint32_t sample_count;
     uint32_t err_count;
-} raf_mod_imu_data_t;
+} raf_imu_sample_t;
 
-esp_err_t          raf_mod_imu_configure(const raf_mod_imu_cfg_t *cfg);
-esp_err_t          raf_mod_imu_init(void);
-void               raf_mod_imu_task(void *arg);
-bool               raf_mod_imu_is_healthy(void);
-raf_mod_imu_data_t raf_mod_imu_get_data(void);
+typedef struct {
+    raf_imu_cfg_t     cfg;
+    bool              configured;
+    raf_hal_i2c_dev_t i2c_dev;
+    raf_kalman1d_t    kf_x;
+    raf_kalman1d_t    kf_y;
+    raf_kalman1d_t    kf_z;
+    raf_imu_sample_t  last;
+    uint32_t          consec_err;
+    void             *lock;
+} raf_imu_t;
+
+esp_err_t        raf_imu_configure(raf_imu_t *dev, const raf_imu_cfg_t *cfg);
+esp_err_t        raf_imu_init(raf_imu_t *dev);
+esp_err_t        raf_imu_deinit(raf_imu_t *dev);
+esp_err_t        raf_imu_read(raf_imu_t *dev, raf_imu_sample_t *out);
+raf_imu_sample_t raf_imu_get_last(const raf_imu_t *dev);
+bool             raf_imu_is_healthy(const raf_imu_t *dev);
 
 #ifdef __cplusplus
 }

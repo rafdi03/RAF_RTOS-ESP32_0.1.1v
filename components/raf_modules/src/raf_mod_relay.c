@@ -1,264 +1,192 @@
 /*
  * raf_mod_relay.c
  *
- *  RAF Modules - Generic Single Relay Implementation
+ *  RAF Modules - Generic Relay Device Driver Implementation (Layer 2)
  *  Created on: 15 Dec 2026
  *      Author: Rafdi
  */
 
 #include "raf_mod_relay.h"
 
-#include <stdio.h>
 #include <string.h>
-#include <strings.h>
 
-#include "driver/gpio.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 
-#include "raf_com.h"
+#include "raf_hal_gpio.h"
 
 static const char *TAG = "RAF_MOD_RELAY";
 
-static raf_mod_relay_cfg_t s_cfg;
-static bool                s_configured = false;
-static bool                s_initialized = false;
-static SemaphoreHandle_t   s_lock = NULL;
-static bool                s_on = false;
-static uint32_t            s_changes = 0;
-static char                s_last_src[16] = "boot";
-static bool                s_dirty = true;
-static uint32_t            s_tick_div = 0;
-
-static void apply_gpio(bool on)
+static void apply_gpio(const raf_relay_t *dev, bool on)
 {
-    const int level = on ? s_cfg.active_level : !s_cfg.active_level;
-    gpio_set_level((gpio_num_t)s_cfg.pin, level);
+    const int level = on ? (dev->cfg.active_level ? 1 : 0)
+                         : (dev->cfg.active_level ? 0 : 1);
+    (void)raf_hal_gpio_write(dev->cfg.pin, level);
 }
 
-static bool str_contains_ci(const char *haystack, const char *needle)
+esp_err_t raf_relay_configure(raf_relay_t *dev, const raf_relay_cfg_t *cfg)
 {
-    if (haystack == NULL || needle == NULL) {
-        return false;
-    }
-    const size_t nlen = strlen(needle);
-    if (nlen == 0) {
-        return false;
-    }
-    for (const char *p = haystack; *p != '\0'; p++) {
-        if (strncasecmp(p, needle, nlen) == 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static void on_mqtt_relay_cmd(const char *topic, const char *data,
-                              size_t len, void *arg)
-{
-    (void)topic;
-    (void)arg;
-
-    if (data == NULL || len == 0) {
-        return;
-    }
-
-    char buf[64];
-    const size_t copy_len = (len < sizeof(buf) - 1) ? len : (sizeof(buf) - 1);
-    memcpy(buf, data, copy_len);
-    buf[copy_len] = '\0';
-
-    ESP_LOGI(TAG, "MQTT cmd: %s", buf);
-
-    if (str_contains_ci(buf, "toggle")) {
-        raf_mod_relay_toggle("mqtt");
-    } else if (strcmp(buf, "1") == 0 || str_contains_ci(buf, "\"on\":true") ||
-               str_contains_ci(buf, "\"state\":1") ||
-               str_contains_ci(buf, "on")) {
-        if (str_contains_ci(buf, "off")) {
-            raf_mod_relay_set(false, "mqtt");
-        } else {
-            raf_mod_relay_set(true, "mqtt");
-        }
-    } else if (strcmp(buf, "0") == 0 || str_contains_ci(buf, "\"on\":false") ||
-               str_contains_ci(buf, "\"state\":0") ||
-               str_contains_ci(buf, "false") ||
-               str_contains_ci(buf, "off")) {
-        raf_mod_relay_set(false, "mqtt");
-    } else {
-        ESP_LOGW(TAG, "perintah relay tidak dikenal: %s", buf);
-    }
-}
-
-esp_err_t raf_mod_relay_configure(const raf_mod_relay_cfg_t *cfg)
-{
-    if (cfg == NULL || cfg->topic_state == NULL || cfg->topic_cmd == NULL) {
+    if (dev == NULL || cfg == NULL || cfg->pin < 0) {
         return ESP_ERR_INVALID_ARG;
     }
-    s_cfg = *cfg;
-    s_configured = true;
+    memset(dev, 0, sizeof(*dev));
+    dev->cfg = *cfg;
+    strncpy(dev->last_source, "boot", sizeof(dev->last_source) - 1);
+    dev->configured = true;
     return ESP_OK;
 }
 
-esp_err_t raf_mod_relay_init(void)
+esp_err_t raf_relay_init(raf_relay_t *dev)
 {
-    if (!s_configured) {
+    if (dev == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!dev->configured) {
         return ESP_ERR_INVALID_STATE;
     }
+    if (dev->initialized) {
+        return ESP_OK;
+    }
 
-    s_lock = xSemaphoreCreateMutex();
-    if (s_lock == NULL) {
+    SemaphoreHandle_t mtx = xSemaphoreCreateMutex();
+    if (mtx == NULL) {
         return ESP_ERR_NO_MEM;
     }
 
-    gpio_config_t io = {
-        .pin_bit_mask = (1ULL << s_cfg.pin),
-        .mode         = GPIO_MODE_OUTPUT,
-        .pull_up_en   = GPIO_PULLUP_DISABLE,
-        .pull_down_en = GPIO_PULLDOWN_ENABLE,
-        .intr_type    = GPIO_INTR_DISABLE,
-    };
-
-    esp_err_t err = gpio_config(&io);
+    esp_err_t err = raf_hal_gpio_config(dev->cfg.pin, RAF_HAL_GPIO_OUTPUT,
+                                        false, true);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "gpio_config gagal: %s", esp_err_to_name(err));
+        vSemaphoreDelete(mtx);
         return err;
     }
 
-    s_on = false;
-    apply_gpio(false);
+    dev->lock = (void *)mtx;
+    dev->on = false;
+    apply_gpio(dev, false);
+    dev->initialized = true;
 
-    err = raf_com_cmd_register(s_cfg.topic_cmd, on_mqtt_relay_cmd, NULL);
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "daftar cmd MQTT gagal: %s", esp_err_to_name(err));
-        return err;
-    }
-
-    s_initialized = true;
     ESP_LOGI(TAG, "init OK (GPIO %d, active=%d, state=OFF)",
-             s_cfg.pin, s_cfg.active_level);
+             dev->cfg.pin, dev->cfg.active_level);
     return ESP_OK;
 }
 
-void raf_mod_relay_set(bool on, const char *source)
+esp_err_t raf_relay_deinit(raf_relay_t *dev)
 {
-    if (s_lock != NULL) {
-        xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (dev == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (dev->initialized) {
+        apply_gpio(dev, false);
+        dev->initialized = false;
+    }
+    if (dev->lock != NULL) {
+        vSemaphoreDelete((SemaphoreHandle_t)dev->lock);
+        dev->lock = NULL;
+    }
+    return ESP_OK;
+}
+
+esp_err_t raf_relay_set(raf_relay_t *dev, bool on, const char *source)
+{
+    if (dev == NULL || !dev->initialized) {
+        return ESP_ERR_INVALID_STATE;
     }
 
-    const bool changed = (s_on != on);
-    s_on = on;
-    apply_gpio(on);
+    SemaphoreHandle_t mtx = (SemaphoreHandle_t)dev->lock;
+    if (mtx != NULL) {
+        xSemaphoreTake(mtx, portMAX_DELAY);
+    }
 
+    const bool changed = (dev->on != on);
+    dev->on = on;
+    apply_gpio(dev, on);
     if (changed) {
-        s_changes++;
-        s_dirty = true;
+        dev->change_count++;
     }
-
     if (source != NULL) {
-        strncpy(s_last_src, source, sizeof(s_last_src) - 1);
-        s_last_src[sizeof(s_last_src) - 1] = '\0';
+        strncpy(dev->last_source, source, sizeof(dev->last_source) - 1);
+        dev->last_source[sizeof(dev->last_source) - 1] = '\0';
     }
 
-    if (s_lock != NULL) {
-        xSemaphoreGive(s_lock);
+    if (mtx != NULL) {
+        xSemaphoreGive(mtx);
     }
 
     ESP_LOGI(TAG, "relay -> %s (src=%s)", on ? "ON" : "OFF",
              (source != NULL) ? source : "-");
+    return ESP_OK;
 }
 
-void raf_mod_relay_toggle(const char *source)
+esp_err_t raf_relay_toggle(raf_relay_t *dev, const char *source)
 {
-    if (s_lock != NULL) {
-        xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (dev == NULL || !dev->initialized) {
+        return ESP_ERR_INVALID_STATE;
     }
 
-    s_on = !s_on;
-    const bool on = s_on;
-    apply_gpio(on);
-    s_changes++;
-    s_dirty = true;
+    SemaphoreHandle_t mtx = (SemaphoreHandle_t)dev->lock;
+    if (mtx != NULL) {
+        xSemaphoreTake(mtx, portMAX_DELAY);
+    }
 
+    dev->on = !dev->on;
+    const bool on = dev->on;
+    apply_gpio(dev, on);
+    dev->change_count++;
     if (source != NULL) {
-        strncpy(s_last_src, source, sizeof(s_last_src) - 1);
-        s_last_src[sizeof(s_last_src) - 1] = '\0';
+        strncpy(dev->last_source, source, sizeof(dev->last_source) - 1);
+        dev->last_source[sizeof(dev->last_source) - 1] = '\0';
     }
 
-    if (s_lock != NULL) {
-        xSemaphoreGive(s_lock);
+    if (mtx != NULL) {
+        xSemaphoreGive(mtx);
     }
 
     ESP_LOGI(TAG, "relay -> %s (src=%s, toggle)", on ? "ON" : "OFF",
              (source != NULL) ? source : "-");
+    return ESP_OK;
 }
 
-bool raf_mod_relay_is_on(void)
+bool raf_relay_read(const raf_relay_t *dev)
 {
-    bool v = false;
-    if (s_lock != NULL) {
-        xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (dev == NULL || !dev->initialized) {
+        return false;
     }
-    v = s_on;
-    if (s_lock != NULL) {
-        xSemaphoreGive(s_lock);
+    bool v = false;
+    SemaphoreHandle_t mtx = (SemaphoreHandle_t)dev->lock;
+    if (mtx != NULL) {
+        xSemaphoreTake(mtx, portMAX_DELAY);
+    }
+    v = dev->on;
+    if (mtx != NULL) {
+        xSemaphoreGive(mtx);
     }
     return v;
 }
 
-bool raf_mod_relay_is_healthy(void)
+bool raf_relay_is_healthy(const raf_relay_t *dev)
 {
-    return s_initialized;
+    return (dev != NULL) && dev->initialized;
 }
 
-raf_mod_relay_status_t raf_mod_relay_get_status(void)
+raf_relay_status_t raf_relay_get_status(const raf_relay_t *dev)
 {
-    raf_mod_relay_status_t st;
+    raf_relay_status_t st;
     memset(&st, 0, sizeof(st));
-
-    if (s_lock != NULL) {
-        xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (dev == NULL || !dev->initialized) {
+        return st;
     }
-    st.on = s_on;
-    st.change_count = s_changes;
-    strncpy(st.last_source, s_last_src, sizeof(st.last_source) - 1);
-    if (s_lock != NULL) {
-        xSemaphoreGive(s_lock);
+
+    SemaphoreHandle_t mtx = (SemaphoreHandle_t)dev->lock;
+    if (mtx != NULL) {
+        xSemaphoreTake(mtx, portMAX_DELAY);
+    }
+    st.on = dev->on;
+    st.change_count = dev->change_count;
+    strncpy(st.last_source, dev->last_source, sizeof(st.last_source) - 1);
+    if (mtx != NULL) {
+        xSemaphoreGive(mtx);
     }
     return st;
-}
-
-void raf_mod_relay_task(void *arg)
-{
-    (void)arg;
-
-    s_tick_div++;
-    bool should_pub = false;
-
-    if (s_lock != NULL) {
-        xSemaphoreTake(s_lock, portMAX_DELAY);
-    }
-    if (s_dirty || (s_tick_div >= 10)) {
-        should_pub = true;
-        s_dirty = false;
-        s_tick_div = 0;
-    }
-    const bool on = s_on;
-    const uint32_t changes = s_changes;
-    char src[16];
-    strncpy(src, s_last_src, sizeof(src) - 1);
-    src[sizeof(src) - 1] = '\0';
-    if (s_lock != NULL) {
-        xSemaphoreGive(s_lock);
-    }
-
-    if (should_pub && raf_com_get_state() == RAF_COM_STATE_RUNNING) {
-        char payload[128];
-        snprintf(payload, sizeof(payload),
-                 "{\"state\":%d,\"on\":%s,\"src\":\"%s\",\"changes\":%lu}",
-                 on ? 1 : 0, on ? "true" : "false", src,
-                 (unsigned long)changes);
-        (void)raf_com_publish(s_cfg.topic_state, payload, 0);
-    }
 }

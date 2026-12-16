@@ -37,6 +37,8 @@
 #include "raf_com_buffer.h"
 #include "raf_com_cmd.h"
 #include "raf_com_uart.h"
+#include "raf_com_can.h"
+#include "raf_com_link.h"
 
 static const char *TAG = "RAF_COM";
 
@@ -63,21 +65,25 @@ static esp_err_t raf_com_validate(const raf_com_cfg_t *cfg)
         ESP_LOGE(TAG, "device_id kosong");
         return ESP_ERR_INVALID_ARG;
     }
-    if (!raf_com_str_valid(cfg->wifi.ssid)) {
-        ESP_LOGE(TAG, "wifi.ssid kosong");
-        return ESP_ERR_INVALID_ARG;
+    if (cfg->wifi.enabled) {
+        if (!raf_com_str_valid(cfg->wifi.ssid)) {
+            ESP_LOGE(TAG, "wifi.ssid kosong");
+            return ESP_ERR_INVALID_ARG;
+        }
+        if (cfg->wifi.retry_max < 0 || cfg->wifi.retry_delay_ms < 0) {
+            ESP_LOGE(TAG, "wifi retry negatif");
+            return ESP_ERR_INVALID_ARG;
+        }
     }
-    if (cfg->wifi.retry_max < 0 || cfg->wifi.retry_delay_ms < 0) {
-        ESP_LOGE(TAG, "wifi retry negatif");
-        return ESP_ERR_INVALID_ARG;
-    }
-    if (!raf_com_str_valid(cfg->mqtt.uri)) {
-        ESP_LOGE(TAG, "mqtt.uri kosong");
-        return ESP_ERR_INVALID_ARG;
-    }
-    if (cfg->mqtt.keepalive_s <= 0) {
-        ESP_LOGE(TAG, "mqtt.keepalive_s harus > 0");
-        return ESP_ERR_INVALID_ARG;
+    if (cfg->mqtt.enabled) {
+        if (!raf_com_str_valid(cfg->mqtt.uri)) {
+            ESP_LOGE(TAG, "mqtt.uri kosong");
+            return ESP_ERR_INVALID_ARG;
+        }
+        if (cfg->mqtt.keepalive_s <= 0) {
+            ESP_LOGE(TAG, "mqtt.keepalive_s harus > 0");
+            return ESP_ERR_INVALID_ARG;
+        }
     }
     if (cfg->buffer.buffer_bytes == 0) {
         ESP_LOGE(TAG, "buffer.buffer_bytes = 0");
@@ -87,7 +93,7 @@ static esp_err_t raf_com_validate(const raf_com_cfg_t *cfg)
         ESP_LOGE(TAG, "buffer.cmd_queue_depth harus > 0");
         return ESP_ERR_INVALID_ARG;
     }
-    if (!raf_com_str_valid(cfg->health.topic)) {
+    if (cfg->health.enabled && !raf_com_str_valid(cfg->health.topic)) {
         ESP_LOGE(TAG, "health.topic kosong");
         return ESP_ERR_INVALID_ARG;
     }
@@ -185,6 +191,24 @@ esp_err_t raf_com_init(const raf_com_cfg_t *cfg)
     err = raf_com_uart_init(&s_cfg);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "uart init gagal: %s", esp_err_to_name(err));
+        (void)raf_com_cmd_deinit();
+        (void)raf_com_buffer_deinit();
+        (void)raf_com_netmgr_deinit();
+        (void)raf_com_wifi_deinit();
+        (void)raf_com_event_deinit();
+        vSemaphoreDelete(s_lock);
+        s_lock  = NULL;
+        s_state = RAF_COM_STATE_ERROR;
+        return err;
+    }
+
+    (void)raf_com_can_init(&s_cfg);
+
+    err = raf_com_link_init();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "link init gagal: %s", esp_err_to_name(err));
+        (void)raf_com_can_deinit();
+        (void)raf_com_uart_deinit();
         (void)raf_com_cmd_deinit();
         (void)raf_com_buffer_deinit();
         (void)raf_com_netmgr_deinit();
@@ -315,6 +339,25 @@ esp_err_t raf_com_start(void)
         return err;
     }
 
+    (void)raf_com_can_start();
+
+    err = raf_com_link_start();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "raf_com_start: link gagal: %s",
+                 esp_err_to_name(err));
+        (void)raf_com_link_stop();
+        (void)raf_com_can_stop();
+        (void)raf_com_uart_stop();
+        (void)raf_com_health_stop();
+        (void)raf_com_mqtt_stop();
+        (void)raf_com_cmd_stop();
+        (void)raf_com_buffer_stop();
+        (void)raf_com_wifi_stop();
+        (void)raf_com_netmgr_stop();
+        (void)raf_com_event_stop();
+        return err;
+    }
+
     s_state = RAF_COM_STATE_RUNNING;
 
     ESP_LOGI(TAG, "start OK - state RUNNING (%s)",
@@ -341,6 +384,8 @@ esp_err_t raf_com_stop(void)
      *   4. hentikan event bus (setelah ini tidak ada publish)
      *   5. baru lepas resource (queue, driver, event group)
      */
+    (void)raf_com_link_stop();
+    (void)raf_com_can_stop();
     (void)raf_com_uart_stop();
     (void)raf_com_netmgr_stop();
     (void)raf_com_wifi_stop();
@@ -356,6 +401,8 @@ esp_err_t raf_com_stop(void)
         return err;
     }
 
+    (void)raf_com_link_deinit();
+    (void)raf_com_can_deinit();
     (void)raf_com_uart_deinit();
     (void)raf_com_event_deinit();
     (void)raf_com_netmgr_deinit();
