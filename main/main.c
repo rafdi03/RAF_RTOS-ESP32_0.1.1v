@@ -5,16 +5,15 @@
  *  Created on: 15 Dec 2026
  *      Author: Rafdi
  *
- *  Membaca konfigurasi dari app_config.h ke raf_app_cfg_t lalu
- *  memanggil raf_app_boot(). Seluruh modul, task, dan interrupt
- *  dikelola di components/raf_app dan components/raf_modules.
+ *  Membaca konfigurasi komunikasi dari app_config.h ke raf_com_cfg_t
+ *  lalu memanggil user_app_start() di main/user_app.c.
  */
 
 #include "raf_core.h"
 #include "raf_app.h"
 #include "raf_com.h"
 #include "app_config.h"
-#include "driver/i2c_master.h"
+#include "user_app.h"
 #include "esp_log.h"
 
 #if APP_ENABLE_INIT_SELFTEST || APP_ENABLE_EVENT_SELFTEST || APP_ENABLE_COM_SELFTEST
@@ -26,76 +25,8 @@
 
 static const char *TAG = "MAIN";
 
-static const raf_app_cfg_t s_app_cfg = {
-    .com = {
-        .device_id    = APP_DEVICE_ID,
-        .device_model = APP_DEVICE_MODEL,
-        .fw_version   = APP_FW_VERSION,
-        .wifi = {
-            .enabled        = APP_ENABLE_WIFI,
-            .ssid           = APP_WIFI_SSID,
-            .password       = APP_WIFI_PASSWORD,
-            .retry_max      = APP_WIFI_RETRY_MAX,
-            .retry_delay_ms = APP_WIFI_RETRY_DELAY_MS,
-        },
-        .mqtt = {
-            .uri         = APP_MQTT_URI,
-            .user        = APP_MQTT_USER,
-            .pass        = APP_MQTT_PASS,
-            .keepalive_s = APP_MQTT_KEEPALIVE_S,
-            .lwt_topic   = APP_MQTT_LWT_TOPIC,
-            .lwt_online  = APP_MQTT_LWT_ONLINE,
-            .lwt_offline = APP_MQTT_LWT_OFFLINE,
-        },
-        .buffer = {
-            .buffer_bytes    = BUFFER_SIZE_BYTES,
-            .ttl_ms          = BUFFER_TTL_MS,
-            .cmd_queue_depth = CMD_QUEUE_DEPTH,
-        },
-        .health = {
-            .topic           = APP_TOPIC_HEALTH,
-            .qos             = 0,
-            .period_ms       = PERIOD_HEALTH_MS,
-            .warn_heap_bytes = APP_HEAP_MIN_WARN_BYTES,
-        },
-        .uart = {
-            .enabled         = true,
-            .port_num        = UART_PORT_NUM,
-            .tx_pin          = PIN_UART_TX,
-            .rx_pin          = PIN_UART_RX,
-            .baud            = UART_BAUD,
-        },
-    },
-#if RAF_HAS_MOD_RELAY
-    .relay = {
-        .pin          = PIN_RELAY,
-        .active_level = RELAY_ACTIVE_LEVEL,
-        .topic_state  = APP_TOPIC_RELAY,
-        .topic_cmd    = APP_TOPIC_CMD_RELAY,
-    },
-#endif
-#if RAF_HAS_MOD_IMU
-    .imu = {
-        .i2c_port  = I2C_NUM_1,
-        .sda_pin   = PIN_IMU_SDA,
-        .scl_pin   = PIN_IMU_SCL,
-        .i2c_addr  = IMU_I2C_ADDR,
-        .alert_g   = IMU_ALERT_G,
-        .topic_imu = APP_TOPIC_IMU,
-    },
-#endif
-#if RAF_HAS_MOD_LCD
-    .lcd = {
-        .i2c_port = I2C_NUM_0,
-        .sda_pin  = PIN_LCD_SDA,
-        .scl_pin  = PIN_LCD_SCL,
-        .i2c_addr = LCD_I2C_ADDR,
-    },
-#endif
-};
-
-#if APP_ENABLE_INIT_SELFTEST
 static const raf_com_cfg_t s_com_cfg = {
+    .enabled      = APP_ENABLE_COM,
     .device_id    = APP_DEVICE_ID,
     .device_model = APP_DEVICE_MODEL,
     .fw_version   = APP_FW_VERSION,
@@ -107,6 +38,7 @@ static const raf_com_cfg_t s_com_cfg = {
         .retry_delay_ms = APP_WIFI_RETRY_DELAY_MS,
     },
     .mqtt = {
+        .enabled     = APP_ENABLE_MQTT,
         .uri         = APP_MQTT_URI,
         .user        = APP_MQTT_USER,
         .pass        = APP_MQTT_PASS,
@@ -121,13 +53,28 @@ static const raf_com_cfg_t s_com_cfg = {
         .cmd_queue_depth = CMD_QUEUE_DEPTH,
     },
     .health = {
+        .enabled         = APP_ENABLE_HEALTH,
         .topic           = APP_TOPIC_HEALTH,
         .qos             = 0,
         .period_ms       = PERIOD_HEALTH_MS,
         .warn_heap_bytes = APP_HEAP_MIN_WARN_BYTES,
     },
+    .uart = {
+        .enabled         = APP_ENABLE_UART,
+        .port_num        = UART_PORT_NUM,
+        .tx_pin          = PIN_UART_TX,
+        .rx_pin          = PIN_UART_RX,
+        .baud            = UART_BAUD,
+    },
+    .can = {
+        .enabled         = APP_ENABLE_CAN,
+        .tx_pin          = PIN_CAN_TX,
+        .rx_pin          = PIN_CAN_RX,
+        .bitrate_kbps    = CAN_BITRATE_KBPS,
+        .tx_id           = CAN_TX_ID,
+        .rx_id           = CAN_RX_ID,
+    },
 };
-#endif
 
 /* ============================================================
  * SELF-TEST - dijalankan hanya bila flag di app_config.h = 1.
@@ -381,7 +328,7 @@ void app_main(void)
     run_init_selftest();          /* config invalid tidak merusak state */
 #endif
 
-    ESP_ERROR_CHECK(raf_app_boot(&s_app_cfg));
+    ESP_ERROR_CHECK(user_app_start(&s_com_cfg));
 
 #if APP_ENABLE_EVENT_SELFTEST
     selftest_subscribe();

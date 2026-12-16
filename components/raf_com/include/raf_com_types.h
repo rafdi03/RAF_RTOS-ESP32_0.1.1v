@@ -78,6 +78,7 @@ typedef enum {
  * Konfigurasi - diisi main.c dari app_config.h
  * ============================================================ */
 typedef struct {
+    bool        enabled;       /* false = seluruh raf_com dimatikan */
     const char *device_id;
     const char *device_model;
     const char *fw_version;
@@ -91,6 +92,7 @@ typedef struct {
     } wifi;
 
     struct {
+        bool        enabled;
         const char *uri;           /* mqtt://host:port  atau mqtts:// */
         const char *user;          /* boleh "" */
         const char *pass;          /* boleh "" */
@@ -107,6 +109,7 @@ typedef struct {
     } buffer;
 
     struct {
+        bool        enabled;
         const char *topic;      /* topik publish snapshot */
         int         qos;        /* QoS publish */
         uint32_t    period_ms;  /* interval task */
@@ -120,6 +123,15 @@ typedef struct {
         int         rx_pin;
         int         baud;
     } uart;
+
+    struct {
+        bool        enabled;
+        int         tx_pin;
+        int         rx_pin;
+        uint32_t    bitrate_kbps;
+        uint32_t    tx_id;
+        uint32_t    rx_id;
+    } can;
 } raf_com_cfg_t;
 
 /* ============================================================

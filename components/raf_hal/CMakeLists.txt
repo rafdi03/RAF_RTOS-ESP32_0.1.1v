@@ -1,0 +1,22 @@
+idf_component_register(
+    SRCS
+        "src/raf_hal_gpio.c"
+        "src/raf_hal_i2c.c"
+        "src/raf_hal_uart.c"
+        "src/raf_hal_can.c"
+        "src/raf_hal_sys.c"
+    INCLUDE_DIRS
+        "include"
+    REQUIRES
+        esp_common
+    PRIV_REQUIRES
+        esp_driver_gpio
+        esp_driver_i2c
+        esp_driver_uart
+        esp_driver_twai
+        esp_timer
+        esp_system
+        esp_rom
+        freertos
+        log
+)

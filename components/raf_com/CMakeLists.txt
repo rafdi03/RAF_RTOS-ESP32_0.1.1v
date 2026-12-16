@@ -18,7 +18,9 @@ idf_component_register(
         "src/raf_com_mqtt.c"
         "src/raf_com_health.c"
         "src/raf_com_uart.c"
+        "src/raf_com_can.c"
+        "src/raf_com_link.c"
     INCLUDE_DIRS "include"
-    REQUIRES raf_core raf_utils
-    PRIV_REQUIRES esp_wifi esp_event esp_netif mqtt nvs_flash esp_timer esp_driver_uart
+    REQUIRES raf_core raf_utils raf_hal
+    PRIV_REQUIRES esp_wifi esp_event esp_netif mqtt nvs_flash esp_timer
 )

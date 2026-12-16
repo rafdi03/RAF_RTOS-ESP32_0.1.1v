@@ -133,6 +133,10 @@ esp_err_t raf_com_mqtt_start(void)
     }
 
     const raf_com_cfg_t *cfg = raf_com_get_config();
+    if (cfg != NULL && !cfg->mqtt.enabled) {
+        ESP_LOGI(TAG, "MQTT dinonaktifkan");
+        return ESP_OK;
+    }
     if (cfg == NULL || cfg->mqtt.uri == NULL || cfg->mqtt.uri[0] == '\0') {
         ESP_LOGE(TAG, "mqtt start: config belum ada uri");
         return ESP_ERR_INVALID_ARG;
@@ -200,7 +204,7 @@ esp_err_t raf_com_mqtt_start(void)
 esp_err_t raf_com_mqtt_stop(void)
 {
     if (!s_started) {
-        return ESP_ERR_INVALID_STATE;
+        return ESP_OK;
     }
 
     if (s_client != NULL) {

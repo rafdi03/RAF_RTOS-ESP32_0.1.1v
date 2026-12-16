@@ -6,7 +6,7 @@ idf_component_register(
     INCLUDE_DIRS
         "include"
     REQUIRES
-        raf_core raf_com raf_modules
+        raf_core raf_hal raf_com
     PRIV_REQUIRES
-        esp_driver_gpio esp_timer
+        log
 )

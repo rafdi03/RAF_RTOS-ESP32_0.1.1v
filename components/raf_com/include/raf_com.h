@@ -19,6 +19,8 @@
 #include "raf_com_mqtt.h"
 #include "raf_com_health.h"
 #include "raf_com_uart.h"
+#include "raf_com_can.h"
+#include "raf_com_link.h"
 
 /**
  * @brief Publish ke MQTT; kalau MQTT belum terhubung, item masuk offline buffer.

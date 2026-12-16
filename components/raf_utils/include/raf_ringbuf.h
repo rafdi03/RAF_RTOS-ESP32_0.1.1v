@@ -58,8 +58,31 @@ typedef struct {
     size_t   free_bytes;
 } raf_ringbuf_stats_t;
 
+typedef struct {
+    void               *handle;
+    raf_ringbuf_stats_t stats;
+} raf_rb_t;
+
 /* ============================================================
- * API
+ * Handle-based Multi-Instance API
+ * ============================================================ */
+
+esp_err_t           raf_rb_init(raf_rb_t *rb, size_t size);
+void                raf_rb_deinit(raf_rb_t *rb);
+bool                raf_rb_is_ready(const raf_rb_t *rb);
+bool                raf_rb_send(raf_rb_t *rb, const void *data, size_t len,
+                                uint32_t wait_ms);
+bool                raf_rb_send_from_isr(raf_rb_t *rb, const void *data,
+                                         size_t len,
+                                         BaseType_t *px_high_prio_woken);
+void               *raf_rb_receive(raf_rb_t *rb, size_t *item_size,
+                                   uint32_t wait_ms);
+void                raf_rb_free(raf_rb_t *rb, void *item);
+raf_ringbuf_stats_t raf_rb_get_stats(const raf_rb_t *rb);
+void                raf_rb_reset_stats(raf_rb_t *rb);
+
+/* ============================================================
+ * Global Default Instance API (backward compatible)
  * ============================================================ */
 
 /**

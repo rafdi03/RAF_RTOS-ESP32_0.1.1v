@@ -5,24 +5,33 @@ supaya anggota tim bisa langsung memakai tanpa membaca seluruh source.
 
 ---
 
-## 1. Peta Modul & Alur Kerja Developer
+## 1. Peta Modul & Arsitektur 4-Layer
 
 ```
-main (hanya app_config.h + main.c boot wrapper)
- └── raf_app (pusat kendali: raf_app_runner.c + raf_app_isr.c)
-      ├── raf_core     -> esp_timer, esp_task_wdt (TWDT), freertos
-      ├── raf_modules  -> driver perangkat keras independen (relay, imu, lcd)
-      ├── raf_utils    -> esp_ringbuf, esp_rom_crc, kalman 1D, freertos
-      └── raf_com      -> event bus, WiFi, netmgr, buffer, cmd, MQTT, health, UART
+Layer 4 (Application / Domain Logic):
+  main/ (bsp_board.h + app_config.h + user_app.c [CONTOH Relay/IMU/LCD] + main.c)
+   └── raf_app (raf_app_runner.c: boot engine generik & app state machine, bebas modul contoh)
+
+Layer 3 (Middleware / Service / RTOS):
+  raf_core     -> scheduler, statistik jitter/deadline, TWDT
+  raf_utils    -> multi-instance ring buffer (raf_rb_t), CRC, Kalman 1D
+  raf_com      -> event bus, WiFi, netmgr, offline buffer, cmd, MQTT, health, link router (UART/CAN)
+
+Layer 2 (BSP & Device Drivers - Handle Struct):
+  main/bsp_board.h -> pemetaan pinout & alamat board (WROOM / WROVER)
+  raf_modules      -> driver contoh independen (raf_relay_t, raf_imu_t, raf_lcd_t) siap hapus/ganti
+
+Layer 1 (Hardware / MCU & HAL):
+  raf_hal          -> abstraksi GPIO + ISR dispatcher, shared I2C bus/device pool, UART, CAN (TWAI), sys
 ```
 
-- **`main/`** hanya berisi `app_config.h` (kredensial & pin) dan `main.c` (memanggil `raf_app_boot()`).
-- **`components/raf_modules/`** berisi modul perangkat keras yang berdiri sendiri (memakai `file(GLOB)` dan `#if __has_include`, sehingga menghapus modul tidak menyebabkan error kompilasi).
-- **`components/raf_app/src/raf_app_runner.c`** adalah **pusat kendali tunggal** untuk:
-  1. Menyalakan komunikasi (`raf_com_init` / `raf_com_start`).
-  2. Memasang GPIO interrupt aman-RTOS (`raf_app_isr_init` + `raf_app_isr_attach`, delegasi dari ISR ke task `raf_isr`).
-  3. Mengaktifkan scheduler & **TWDT** (`raf_init` / `raf_start`; sedangkan **IWDT** dikelola otomatis oleh kernel ESP-IDF di `sdkconfig`).
-  4. Mengatur urutan, perioda (`period_ms`), prioritas (`RAF_PRIO_*`), dan logika antar modul pada array `modules[]`.
+- **`main/` (Zona User)** berisi `bsp_board.h` (pinout fisik board), `app_config.h` (konfigurasi aplikasi & switch fitur, tersedia template `app_config.example.h`), `user_app.c` (logika proyek & `[CONTOH]` Relay/IMU/LCD yang bebas dihapus/diganti), serta `main.c` (`user_app_start()`).
+- **`components/raf_hal/`** mengisolasi seluruh driver peripheral ESP-IDF (`driver/gpio.h`, `driver/i2c_master.h`, `driver/uart.h`, `esp_twai.h`, `esp_timer.h`, `esp_system.h`).
+- **`components/raf_modules/`** berisi driver perangkat berbasis *handle struct* (`*_configure`, `*_init`, `*_read`/`*_set`) dengan `file(GLOB)` dan `#if __has_include`, tanpa dependensi ke `raf_com` maupun `driver/*`.
+- **`components/raf_app/src/raf_app_runner.c`** adalah **boot engine generik** yang tidak mengetahui detail sensor/aktuator tertentu, dan hanya menjalankan:
+  1. Komunikasi (`raf_com_init` / `raf_com_start` bila `APP_ENABLE_COM = 1`).
+  2. Dispatcher GPIO interrupt aman-RTOS (`raf_app_isr_init` lewat `raf_hal`).
+  3. Scheduler & **TWDT** (`raf_init` / `raf_start`) untuk tabel modul user dari `main/user_app.c`.
 
 ---
 

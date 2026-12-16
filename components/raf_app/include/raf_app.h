@@ -15,8 +15,6 @@
 
 #include "esp_err.h"
 #include "raf_core.h"
-#include "raf_app_isr.h"
-#include "raf_app_runner.h"
 #include <stdbool.h>
 #include <stddef.h>
 
@@ -41,7 +39,7 @@ extern "C" {
  *
  * Urutan elemen di array = urutan init = urutan task ID.
  */
-typedef struct {
+typedef struct raf_module_s {
 	const char *name;		 /* Nama modul (untuk logging)       */
 	esp_err_t (*init)(void); /* Opsional - dipanggil sekali      */
 	raf_task_config_t task;	 /* callback NULL = tidak ada task   */
@@ -86,6 +84,9 @@ esp_err_t raf_app_register_modules_ex(const raf_module_t *modules, size_t count,
 									  raf_task_id_t *ids_out,
 									  size_t ids_capacity,
 									  size_t *registered_out);
+
+#include "raf_app_isr.h"
+#include "raf_app_runner.h"
 
 #ifdef __cplusplus
 }

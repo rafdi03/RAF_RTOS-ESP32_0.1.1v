@@ -1,7 +1,7 @@
 /*
  * raf_mod_relay.h
  *
- *  RAF Modules - Generic Single Relay (GPIO Output)
+ *  RAF Modules - Generic Relay Device Driver (Handle-Based, Layer 2 BSP/Driver)
  *  Created on: 15 Dec 2026
  *      Author: Rafdi
  */
@@ -19,27 +19,35 @@ extern "C" {
 #endif
 
 typedef struct {
-    int         pin;
-    int         active_level;
-    const char *topic_state;
-    const char *topic_cmd;
-} raf_mod_relay_cfg_t;
+    int pin;
+    int active_level;
+} raf_relay_cfg_t;
 
 typedef struct {
     bool     on;
     uint32_t change_count;
     char     last_source[16];
-} raf_mod_relay_status_t;
+} raf_relay_status_t;
 
-esp_err_t raf_mod_relay_configure(const raf_mod_relay_cfg_t *cfg);
-esp_err_t raf_mod_relay_init(void);
-void      raf_mod_relay_task(void *arg);
+typedef struct {
+    raf_relay_cfg_t cfg;
+    bool            configured;
+    bool            initialized;
+    bool            on;
+    uint32_t        change_count;
+    char            last_source[16];
+    void           *lock;
+} raf_relay_t;
 
-void      raf_mod_relay_set(bool on, const char *source);
-void      raf_mod_relay_toggle(const char *source);
-bool      raf_mod_relay_is_on(void);
-bool      raf_mod_relay_is_healthy(void);
-raf_mod_relay_status_t raf_mod_relay_get_status(void);
+esp_err_t          raf_relay_configure(raf_relay_t *dev,
+                                       const raf_relay_cfg_t *cfg);
+esp_err_t          raf_relay_init(raf_relay_t *dev);
+esp_err_t          raf_relay_deinit(raf_relay_t *dev);
+esp_err_t          raf_relay_set(raf_relay_t *dev, bool on, const char *source);
+esp_err_t          raf_relay_toggle(raf_relay_t *dev, const char *source);
+bool               raf_relay_read(const raf_relay_t *dev);
+bool               raf_relay_is_healthy(const raf_relay_t *dev);
+raf_relay_status_t raf_relay_get_status(const raf_relay_t *dev);
 
 #ifdef __cplusplus
 }
