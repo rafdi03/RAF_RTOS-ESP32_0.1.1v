@@ -171,7 +171,7 @@ static void ble_start_advertising(void)
 
     int rc = ble_gap_adv_set_fields(&fields);
     if (rc != 0) {
-        ESP_LOGW(TAG, "adv_set_fields gagal rc=%d", rc);
+        ESP_LOGW(TAG, "adv_set_fields failed rc=%d", rc);
         return;
     }
 
@@ -190,7 +190,7 @@ static void ble_start_advertising(void)
     rc = ble_gap_adv_start(s_own_addr_type, NULL, BLE_HS_FOREVER,
                            &adv_params, ble_gap_event, NULL);
     if (rc != 0 && rc != BLE_HS_EALREADY) {
-        ESP_LOGW(TAG, "adv_start gagal rc=%d", rc);
+        ESP_LOGW(TAG, "adv_start failed rc=%d", rc);
     }
 }
 
@@ -198,7 +198,7 @@ static void on_ble_sync(void)
 {
     int rc = ble_hs_id_infer_auto(0, &s_own_addr_type);
     if (rc != 0) {
-        ESP_LOGE(TAG, "ble_hs_id_infer_auto gagal rc=%d", rc);
+        ESP_LOGE(TAG, "ble_hs_id_infer_auto failed rc=%d", rc);
         return;
     }
     ble_start_advertising();
@@ -238,13 +238,13 @@ esp_err_t raf_hal_ble_init(const char *device_name,
         err = nvs_flash_init();
     }
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "nvs_flash_init gagal: %s", esp_err_to_name(err));
+        ESP_LOGE(TAG, "nvs_flash_init failed: %s", esp_err_to_name(err));
         return err;
     }
 
     err = nimble_port_init();
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "nimble_port_init gagal: %s", esp_err_to_name(err));
+        ESP_LOGE(TAG, "nimble_port_init failed: %s", esp_err_to_name(err));
         return err;
     }
 
@@ -260,7 +260,7 @@ esp_err_t raf_hal_ble_init(const char *device_name,
         rc = ble_gatts_add_svcs(s_gatt_svcs);
     }
     if (rc != 0) {
-        ESP_LOGE(TAG, "GATT NUS register gagal rc=%d", rc);
+        ESP_LOGE(TAG, "GATT NUS registration failed rc=%d", rc);
         (void)nimble_port_deinit();
         return ESP_FAIL;
     }
@@ -336,7 +336,7 @@ esp_err_t raf_hal_ble_init(const char *device_name,
     (void)device_name;
     (void)rx_cb;
     (void)ctx;
-    ESP_LOGW(TAG, "BT/NimBLE dimatikan di sdkconfig");
+    ESP_LOGW(TAG, "BT/NimBLE disabled in sdkconfig");
     return ESP_ERR_NOT_SUPPORTED;
 }
 

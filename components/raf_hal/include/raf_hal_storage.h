@@ -26,7 +26,7 @@ typedef enum {
 
 typedef struct {
     raf_hal_storage_backend_t backend;
-    const char               *partition_label; /* default "storage" untuk Flash */
+    const char               *partition_label; /* default "storage" for Flash */
     int                       sd_mosi_pin;
     int                       sd_miso_pin;
     int                       sd_sclk_pin;

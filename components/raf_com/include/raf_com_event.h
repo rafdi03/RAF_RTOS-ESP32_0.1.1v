@@ -1,33 +1,33 @@
 /*
  * raf_com_event.h
  *
- *  RAF Com - Event Bus (Fase 2a)
+ *  RAF Com - Event Bus (Phase 2a)
  *
- *  Desain: B1 - SATU queue, SATU consumer task, subscriber dipanggil
- *  berurutan. Ini disengaja: sederhana, deterministik, cukup untuk v1.0.
+ *  Design: B1 - ONE queue, ONE consumer task, subscribers invoked
+ *  sequentially. This is intentional: simple, deterministic, sufficient for v1.0.
  *
- *  ATURAN SUBSCRIBER (WAJIB - B1):
- *   1. Callback TIDAK BOLEH block:
- *        - tidak ada vTaskDelay / vTaskDelayUntil
- *        - tidak ada xQueueReceive/xSemaphoreTake dengan timeout > 0
- *        - tidak ada I2C/SPI/UART blocking, tidak ada MQTT publish langsung
- *   2. Callback TIDAK BOLEH menulis NVS / filesystem.
- *   3. Target durasi: < RAF_COM_EVENT_SLOW_CB_US (100 us). Framework
- *      mengukur setiap callback; pelanggaran dihitung di
- *      stats.slow_callbacks dan di-log (rate-limited).
- *   4. Tugas callback HANYA: set flag, xEventGroupSetBits, xQueueSend
- *      timeout 0 ke queue modul sendiri, atau update counter.
- *   5. Kerja berat (JSON, parsing, MQTT, LCD) dikirim ke queue modul
- *      lalu diproses di task modul itu - bukan di callback.
+ *  SUBSCRIBER RULES (MANDATORY - B1):
+ *   1. Callbacks MUST NOT block:
+ *        - no vTaskDelay / vTaskDelayUntil
+ *        - no xQueueReceive / xSemaphoreTake with timeout > 0
+ *        - no blocking I2C/SPI/UART, no direct MQTT publish
+ *   2. Callbacks MUST NOT write to NVS or the filesystem.
+ *   3. Target duration: < RAF_COM_EVENT_SLOW_CB_US (100 us). The framework
+ *      measures each callback; violations are counted in
+ *      stats.slow_callbacks and logged (rate-limited).
+ *   4. A callback MUST ONLY: set a flag, xEventGroupSetBits, xQueueSend
+ *      with timeout 0 to its own module queue, or update a counter.
+ *   5. Heavy work (JSON, parsing, MQTT, LCD) is pushed to a module queue
+ *      and processed in that module's task - not inside the callback.
  *
- *  ALUR YANG BENAR (contoh WiFi, Fase 2b):
- *    esp_wifi event handler (task IDF)
+ *  CORRECT FLOW (WiFi example, Phase 2b):
+ *    esp_wifi event handler (IDF task)
  *      -> raf_com_event_publish(RAF_EV_WIFI_DOWN, reason)   [non-blocking]
  *        -> event task
- *          -> subscriber netmgr: xEventGroupSetBits(...)     [< 100 us]
+ *          -> netmgr subscriber: xEventGroupSetBits(...)    [< 100 us]
  *
- *  Subscribe HANYA boleh sebelum raf_com_start(). Setelah event task
- *  berjalan, tabel subscriber dianggap read-only (tanpa lock).
+ *  Subscribing is ONLY allowed before raf_com_start(). Once the event task
+ *  is running, the subscriber table is treated as read-only (lock-free).
  */
 
 #ifndef RAF_COM_EVENT_H_
@@ -47,13 +47,13 @@ extern "C" {
 #endif
 
 /* ============================================================
- * Konfigurasi compile-time (override dengan -D)
+ * Compile-time configuration (override with -D)
  * ============================================================ */
 #ifndef RAF_COM_EVENT_QUEUE_DEPTH
 #define RAF_COM_EVENT_QUEUE_DEPTH 64
 #endif
 
-/** Jumlah event terakhir yang disimpan untuk diagnosa (/diag/events). */
+/** Number of recent events stored for diagnostics (/diag/events). */
 #ifndef RAF_COM_EVENT_RECENT_MAX
 #define RAF_COM_EVENT_RECENT_MAX 256
 #endif
@@ -62,7 +62,7 @@ extern "C" {
 #define RAF_COM_EVENT_MAX_SUBSCRIBERS 16
 #endif
 
-/** Batas durasi callback subscriber (us). Lihat aturan B1. */
+/** Subscriber callback duration limit (us). See rule B1. */
 #ifndef RAF_COM_EVENT_SLOW_CB_US
 #define RAF_COM_EVENT_SLOW_CB_US 100
 #endif
@@ -72,59 +72,59 @@ extern "C" {
 #endif
 
 /* ============================================================
- * Tipe
+ * Types
  * ============================================================ */
 typedef struct {
     raf_com_event_t type;
-    uint32_t        value;     /* payload numerik: reason/retry/error code */
-    uint64_t        ts_us;     /* esp_timer_get_time() saat publish          */
-    uint32_t        seq;       /* nomor urut; gap = ada event yang drop      */
+    uint32_t        value;     /* numeric payload: reason/retry/error code */
+    uint64_t        ts_us;     /* esp_timer_get_time() at publish time     */
+    uint32_t        seq;       /* sequence number; gap = dropped event     */
 } raf_com_event_msg_t;
 
 typedef void (*raf_com_event_cb_t)(const raf_com_event_msg_t *ev, void *ctx);
 
 typedef struct {
-    uint32_t published;        /* total publish yang diterima bus      */
-    uint32_t dispatched;       /* total event yang selesai didispatch  */
-    uint32_t queue_dropped;    /* publish gagal karena queue penuh     */
-    uint32_t slow_callbacks;   /* callback melebihi SLOW_CB_US         */
-    uint32_t queue_high_water; /* queue terisi maksimum                */
-    uint32_t subscribers;      /* slot subscriber terpakai             */
-    uint32_t queue_depth;      /* kapasitas queue                      */
+    uint32_t published;        /* total publishes accepted by bus      */
+    uint32_t dispatched;       /* total events finished dispatching    */
+    uint32_t queue_dropped;    /* publishes failed due to queue full   */
+    uint32_t slow_callbacks;   /* callbacks exceeding SLOW_CB_US       */
+    uint32_t queue_high_water; /* maximum queue occupancy observed     */
+    uint32_t subscribers;      /* subscriber slots in use              */
+    uint32_t queue_depth;      /* queue capacity                       */
 } raf_com_event_stats_t;
 
 /* ============================================================
- * Lifecycle event bus (dipanggil oleh raf_com.c)
+ * Event bus lifecycle (called by raf_com.c)
  * ============================================================ */
 
-/** Buat queue + reset tabel subscriber. Tanpa task. Dipanggil raf_com_init(). */
+/** Create queue and reset subscriber table. No task. Called by raf_com_init(). */
 esp_err_t raf_com_event_init(void);
 
-/** Buat task dispatcher. Dipanggil raf_com_start(). */
+/** Create dispatcher task. Called by raf_com_start(). */
 esp_err_t raf_com_event_start(void);
 
-/** Hentikan task dispatcher. Dipanggil raf_com_stop(). */
+/** Stop dispatcher task. Called by raf_com_stop(). */
 esp_err_t raf_com_event_stop(void);
 
-/** Hapus queue. Hanya boleh dopo event_stop(). */
+/** Delete queue. Must only be called after event_stop(). */
 esp_err_t raf_com_event_deinit(void);
 
 /* ============================================================
- * API aplikasi
+ * Application API
  * ============================================================ */
 
 /**
- * @brief Daftarkan subscriber. HANYA sebelum raf_com_start().
+ * @brief Register a subscriber. ONLY before raf_com_start().
  *
  * STABILITY: EXTENDED (v1.x).
  *
- * Satu slot per pemanggilan; event yang sama boleh punya beberapa
- * subscriber (dipanggil berurutan sesuai urutan pendaftaran).
+ * One slot per call; the same event may have multiple subscribers
+ * (invoked sequentially in registration order).
  *
- * @retval ESP_OK              terdaftar
- * @retval ESP_ERR_INVALID_ARG cb NULL / type tidak valid
- * @retval ESP_ERR_INVALID_STATE bus belum init, atau sudah RUNNING
- * @retval ESP_ERR_NO_MEM      tabel subscriber penuh
+ * @retval ESP_OK                registered
+ * @retval ESP_ERR_INVALID_ARG   cb is NULL or invalid type
+ * @retval ESP_ERR_INVALID_STATE bus not initialized, or already RUNNING
+ * @retval ESP_ERR_NO_MEM        subscriber table full
  */
 esp_err_t raf_com_event_subscribe(raf_com_event_t type,
                                   raf_com_event_cb_t cb,
@@ -133,35 +133,35 @@ esp_err_t raf_com_event_subscribe(raf_com_event_t type,
 /**
  * @brief Publish event (task context). NON-BLOCKING.
  *
- * Queue penuh -> event dibuang, return ESP_ERR_NO_MEM; pengirim TIDAK
- * pernah diblokir (R3). Event tetap dicatat di ring buffer diagnosa.
+ * Queue full -> event dropped, returns ESP_ERR_NO_MEM; sender is NEVER
+ * blocked (R3). Event is still recorded in the diagnostic ring buffer.
  *
- * @retval ESP_ERR_INVALID_STATE bus belum RUNNING (kontrak state)
+ * @retval ESP_ERR_INVALID_STATE bus not RUNNING (state contract)
  */
 esp_err_t raf_com_event_publish(raf_com_event_t type, uint32_t value);
 
 /**
- * @brief Publish event dari ISR. NON-BLOCKING.
+ * @brief Publish event from ISR. NON-BLOCKING.
  *
- * @param pxWoken boleh NULL; diisi pdTRUE bila perlu yield setelah ISR.
+ * @param pxWoken Optional (may be NULL); set to pdTRUE if yield needed after ISR.
  */
 esp_err_t raf_com_event_publish_isr(raf_com_event_t type,
                                     uint32_t value,
                                     BaseType_t *pxWoken);
 
-/** Salin hingga @p max event terakhir (urut lama -> baru). Return jumlah. */
+/** Copy up to @p max recent events (oldest -> newest). Returns count. */
 size_t raf_com_event_recent(raf_com_event_msg_t *out, size_t max);
 
-/** Log 16 event terakhir (untuk diagnosa cepat / fondasi /diag/events). */
+/** Log last 16 events (for quick diagnostics / /diag/events foundation). */
 void raf_com_event_dump_recent(void);
 
-/** Snapshot statistik. Return false bila bus belum init. */
+/** Statistics snapshot. Returns false if bus is not initialized. */
 bool raf_com_event_get_stats(raf_com_event_stats_t *out);
 
-/** True bila task dispatcher sedang berjalan. */
+/** True if the dispatcher task is running. */
 bool raf_com_event_is_running(void);
 
-/** Nama event untuk log ("WIFI_DOWN", dst). */
+/** Event name for logs ("WIFI_DOWN", etc.). */
 const char *raf_com_event_name(raf_com_event_t type);
 
 #ifdef __cplusplus

@@ -1,56 +1,56 @@
-# Versioning, Kompatibilitas & Siklus Konfigurasi
+# Versioning, Compatibility & Config Lifecycle
 
-Dokumen ini menetapkan aturan rilis, jaminan kompatibilitas API, serta desain siklus konfigurasi untuk pengembangan jangka panjang.
-
----
-
-## 1. Kebijakan Semver (Semantic Versioning)
-
-RAF Framework mengikuti format `MAJOR.MINOR.PATCH`:
-
-- **v1.x Stability Guarantee**: API publik (`STABLE`) di v1.0 dijaga kompatibel minimal **2 tahun**.
-- **PATCH (`1.0.x`)**: perbaikan bug internal dan dokumentasi. **Tidak ada** perubahan signature API atau struct publik.
-- **MINOR (`1.1.0`, `1.2.0`)**: penambahan fungsi/modul baru dan penambahan field di akhir struct `EXTENDED`. Tidak menghapus API yang ada.
-- **MAJOR (`2.0.0`)**: boleh mengubah atau menghapus API lama setelah masa deprecate.
-
-### Aturan Deprecation & Struct Compatibility
-1. Fungsi yang akan dihapus wajib ditandai `__attribute__((deprecated("pesan pengganti")))` minimal **1 rilis MINOR** sebelum dihapus di rilis MAJOR berikutnya.
-2. Pada struct `EXTENDED` (mis. `raf_com_status_t`, `raf_com_health_t`, `raf_com_cfg_t`), field baru hanya boleh **ditambahkan di akhir struct**. Jangan mengakses field berdasarkan offset/index mentah.
-3. **Release tag bersifat permanen (immutable)**: tag seperti `v1.0-core` atau `v1.0-fase3-hw-verified` tidak boleh digeser/di-force-update. Perbaikan baru selalu mendapat commit dan tag baru.
+This document defines release rules, API compatibility guarantees, and the configuration lifecycle design for long-term development.
 
 ---
 
-## 2. Tingkat Stabilitas API (Trust Boundaries)
+## 1. Semver Policy (Semantic Versioning)
 
-Setiap deklarasi di header publik diberi komentar `STABILITY`:
+RAF Framework follows the `MAJOR.MINOR.PATCH` format:
 
-| Tingkat | Janji | Contoh |
+- **v1.x Stability Guarantee**: public (`STABLE`) APIs in v1.0 are kept compatible for at least **2 years**.
+- **PATCH (`1.0.x`)**: internal bug fixes and documentation updates. **No** changes to public API signatures or public structs.
+- **MINOR (`1.1.0`, `1.2.0`)**: addition of new functions/modules and new fields appended to the end of `EXTENDED` structs. Never removes existing APIs.
+- **MAJOR (`2.0.0`)**: may modify or remove old APIs after a deprecation period.
+
+### Deprecation & Struct Compatibility Rules
+1. Functions slated for removal must be marked `__attribute__((deprecated("replacement message")))` for at least **1 MINOR release** before removal in the next MAJOR release.
+2. In `EXTENDED` structs (e.g., `raf_com_status_t`, `raf_com_health_t`, `raf_com_cfg_t`), new fields may only be **appended at the end of the struct**. Never access fields by raw offset/index.
+3. **Release tags are permanent (immutable)**: tags such as `v1.0-core` or `v1.0-fase3-hw-verified` must never be moved or force-updated. New fixes always receive a new commit and a new tag.
+
+---
+
+## 2. API Stability Levels (Trust Boundaries)
+
+Every declaration in public headers carries a `STABILITY` comment:
+
+| Level | Promise | Examples |
 |---|---|---|
-| **STABLE** | Stabil lintas v1.x. Perubahan breaking hanya di v2.0. | `raf_init()`, `raf_start()`, `raf_task_register()`, `raf_app_register_modules()`, `raf_com_publish()`, `raf_com_cmd_register()` |
-| **EXTENDED** | Boleh ditambah field/opsi di v1.x minor dengan panduan migrasi. | `raf_com_status_t`, `raf_com_health_t`, `raf_task_stats_t` |
-| **INTERNAL** | Detail implementasi; boleh berubah kapan saja tanpa pemberitahuan. | Helper internal, `raf_com_netmgr_status_t` detail, state internal |
+| **STABLE** | Stable across v1.x. Breaking changes only in v2.0. | `raf_init()`, `raf_start()`, `raf_task_register()`, `raf_app_register_modules()`, `raf_com_publish()`, `raf_com_cmd_register()` |
+| **EXTENDED** | Fields/options may be added in v1.x minor releases with a migration guide. | `raf_com_status_t`, `raf_com_health_t`, `raf_task_stats_t` |
+| **INTERNAL** | Implementation details; may change at any time without notice. | Internal helpers, `raf_com_netmgr_status_t` details, internal states |
 
 ---
 
-## 3. Desain Config Lifecycle (Target v1.1)
+## 3. Config Lifecycle Design (v1.1 Target)
 
-Pada v1.0, seluruh konfigurasi bersifat *compile-time* di `main/app_config.h` lalu diteruskan ke `raf_com_init()` saat boot. Untuk kebutuhan lapangan di v1.1 (ubah threshold/perioda tanpa reflash), arsitektur yang disiapkan adalah 3 lapis:
+In v1.0, all configuration is *compile-time* in `main/app_config.h` and passed to `raf_com_init()` at boot. For field requirements in v1.1 (changing thresholds/periods without reflashing), a 3-layer architecture is planned:
 
 ```
 1. Compile-time default (main/app_config.h)
           |
-          v  (ditimpa jika ada di NVS dan valid)
+          v  (overridden if present in NVS and valid)
 2. NVS persisted value (namespace "raf_cfg")
           |
-          v  (ditimpa saat runtime via MQTT / Console / HTTP)
-3. Runtime override (volatile di RAM, atau simpan ke NVS)
+          v  (overridden at runtime via MQTT / Console / HTTP)
+3. Runtime override (volatile in RAM, or saved to NVS)
 ```
 
-### Konvensi & Aturan Migrasi ke v1.1
-- **Konvensi Key NVS**: `raf_cfg_<modul>_<param>` (maks 15 karakter untuk key NVS ESP-IDF, mis. `hlth_per_ms`, `imu_alert_g`, `buf_ttl_ms`).
-- **API Abstraksi yang Direncanakan**:
+### Conventions & Migration Rules for v1.1
+- **NVS Key Convention**: `raf_cfg_<module>_<param>` (max 15 characters for ESP-IDF NVS keys, e.g., `hlth_per_ms`, `imu_alert_g`, `buf_ttl_ms`).
+- **Planned Abstraction API**:
   - `esp_err_t raf_config_get_int(const char *key, int32_t def_val, int32_t *out);`
   - `esp_err_t raf_config_set_int(const char *key, int32_t val, bool persist);`
   - `esp_err_t raf_config_reset(void);`
-- **Validasi Wajib**: jika nilai di NVS berada di luar range aman atau korup, fungsi getter **wajib fallback** ke nilai default compile-time dan mencatat warning, tidak pernah memakai nilai sampah.
-- **Catatan untuk Modul Baru Mulai Sekarang**: hindari menyebar `#define` langsung ke logika dalam task; simpan parameter kerja di struct state modul agar nanti mudah dihubungkan ke `raf_config_get_*` atau perintah runtime.
+- **Mandatory Validation**: if an NVS value is outside the safe range or corrupted, the getter **must fall back** to the compile-time default and log a warning, never using garbage values.
+- **Note for New Modules Starting Now**: avoid scattering `#define` directly into task logic; store working parameters in the module's state struct so they can easily be wired to `raf_config_get_*` or runtime commands later.

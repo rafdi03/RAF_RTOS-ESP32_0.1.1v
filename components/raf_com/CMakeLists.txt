@@ -1,11 +1,11 @@
-# raf_com — komunikasi (WiFi / MQTT / buffer / command)
+# raf_com - communication (WiFi / MQTT / buffer / command)
 #
-# SRCS ditulis EKSPLISIT. SRC_DIRS memang bisa, tetapi glob-nya hanya
-# dievaluasi saat CMake configure: menambah file baru tanpa reconfigure
-# menghasilkan undefined reference saat link. Daftar eksplisit selalu
-# deterministik dan gagal jelas kalau file hilang.
+# SRCS is listed EXPLICITLY. SRC_DIRS would work, but its glob is only
+# evaluated during CMake configure: adding a new file without reconfiguring
+# causes undefined reference errors at link time. An explicit list is always
+# deterministic and fails clearly if a file is missing.
 #
-# Saat menambah file baru di src/, tambahkan juga di sini.
+# When adding a new file in src/, also add it here.
 
 idf_component_register(
     SRCS

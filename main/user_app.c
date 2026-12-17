@@ -1,16 +1,16 @@
 /*
  * user_app.c
  *
- *  RAF User Application (Zona User - Bebas Diedit / Diganti)
+ *  RAF User Application (User Zone - Free to Edit / Replace)
  *  Created on: 16 Dec 2026
  *      Author: Rafdi
  *
- *  PENTING UNTUK PENGGUNA FRAMEWORK:
- *    - Modul RELAY, IMU, dan LCD di bawah adalah [CONTOH] siap pakai.
- *    - Anda bebas menghapus atau menggantinya dengan sensor/aktuator Anda.
- *    - Menghapus file driver di components/raf_modules/ TIDAK akan membuat
- *      error kompilasi karena dilindungi guard #if RAF_HAS_MOD_*.
- *    - Anda TIDAK perlu mengubah file di dalam components/raf_app/.
+ *  IMPORTANT FOR FRAMEWORK USERS:
+ *    - The RELAY, IMU, and LCD modules below are ready-to-use [EXAMPLE] demos.
+ *    - Feel free to remove or replace them with your own sensors/actuators.
+ *    - Deleting driver files in components/raf_modules/ will NOT cause
+ *      compilation errors because they are guarded by #if RAF_HAS_MOD_*.
+ *    - You do NOT need to modify any files inside components/raf_app/.
  */
 
 #include "user_app.h"
@@ -34,8 +34,8 @@
 static const char *TAG = "USER_APP";
 
 /* ============================================================
- * [CONTOH 1] AKTUATOR RELAY
- * Hapus blok ini jika proyek Anda tidak memakai relay.
+ * [EXAMPLE 1] RELAY ACTUATOR
+ * Remove this block if your project does not use a relay.
  * ============================================================ */
 #if RAF_HAS_MOD_RELAY
 static raf_relay_t s_relay;
@@ -93,7 +93,7 @@ static void on_mqtt_relay_cmd(const char *topic, const char *data,
                str_contains_ci(buf, "off")) {
         (void)raf_relay_set(&s_relay, false, "mqtt");
     } else {
-        ESP_LOGW(TAG, "perintah relay tidak dikenal: %s", buf);
+        ESP_LOGW(TAG, "unknown relay command: %s", buf);
     }
 }
 
@@ -109,7 +109,7 @@ static esp_err_t app_relay_init(void)
         err = raf_com_cmd_register(APP_TOPIC_CMD_RELAY,
                                    on_mqtt_relay_cmd, NULL);
         if (err != ESP_OK) {
-            ESP_LOGW(TAG, "daftar cmd relay MQTT dilewati: %s",
+            ESP_LOGW(TAG, "MQTT relay cmd registration skipped: %s",
                      esp_err_to_name(err));
         }
     }
@@ -146,8 +146,8 @@ static void app_relay_task(void *arg)
 #endif
 
 /* ============================================================
- * [CONTOH 2] SENSOR IMU (MPU6050) + LOGIKA ALARM SHOCK
- * Hapus blok ini jika proyek Anda memakai sensor lain.
+ * [EXAMPLE 2] IMU SENSOR (MPU6050) + SHOCK ALARM LOGIC
+ * Remove this block if your project uses other sensors.
  * ============================================================ */
 #if RAF_HAS_MOD_IMU
 static raf_imu_t s_imu;
@@ -222,8 +222,8 @@ static void app_imu_task(void *arg)
 #endif
 
 /* ============================================================
- * [CONTOH 3] DISPLAY LCD 16x2
- * Hapus blok ini jika proyek Anda tidak memakai LCD.
+ * [EXAMPLE 3] 16x2 LCD DISPLAY
+ * Remove this block if your project does not use an LCD.
  * ============================================================ */
 #if RAF_HAS_MOD_LCD
 static raf_lcd_t s_lcd;
@@ -570,7 +570,7 @@ static esp_err_t app_ota_cmd_init(void)
         esp_err_t err = raf_com_cmd_register(APP_TOPIC_CMD_OTA,
                                              on_mqtt_ota_cmd, NULL);
         if (err != ESP_OK) {
-            ESP_LOGW(TAG, "daftar cmd OTA MQTT dilewati: %s",
+            ESP_LOGW(TAG, "MQTT OTA cmd registration skipped: %s",
                      esp_err_to_name(err));
         }
     }
@@ -578,7 +578,7 @@ static esp_err_t app_ota_cmd_init(void)
 }
 
 /* ============================================================
- * Task Monitor Sistem (Log Kondisi Live Tiap 10 Detik)
+ * System Monitor Task (Logs Live Status Every 10 Seconds)
  * ============================================================ */
 static void monitor_task(void *arg)
 {
@@ -632,8 +632,8 @@ static void monitor_task(void *arg)
 }
 
 /* ============================================================
- * [TABEL TASK USER]
- * Tambah, hapus, atau ubah perioda & prioritas modul proyek Anda di sini.
+ * [USER TASK TABLE]
+ * Add, remove, or adjust module periods & priorities here.
  * ============================================================ */
 static const raf_module_t s_user_modules[] = {
 #if RAF_HAS_MOD_RELAY
@@ -713,7 +713,7 @@ esp_err_t user_app_start(const raf_com_cfg_t *com_cfg)
         return ESP_ERR_INVALID_ARG;
     }
 
-    /* Konfigurasi driver contoh (pin dari bsp_board.h) */
+    /* Configure example drivers (pins from bsp_board.h) */
 #if RAF_HAS_MOD_RELAY
     const raf_relay_cfg_t relay_cfg = {
         .pin          = PIN_RELAY,
@@ -776,13 +776,13 @@ esp_err_t user_app_start(const raf_com_cfg_t *com_cfg)
     raf_services_reset();
 
     /* ============================================================
-     * [PILIH LAYANAN FRAMEWORK]
-     * Cukup comment (//) atau hapus baris di bawah jika tidak dipakai.
-     * Tidak akan menyebabkan error kompilasi maupun boot gagal.
+     * [SELECT FRAMEWORK SERVICES]
+     * Simply comment out (//) or delete lines below if unused.
+     * Will not cause compilation errors or boot failures.
      * ============================================================ */
     (void)raf_service_wired_enable(com_cfg, on_link_rx_line, NULL); /* UART / CAN (C01/C02) */
     (void)raf_service_wifi_mqtt_enable(com_cfg);                    /* WiFi + MQTT + Health */
-    (void)raf_service_logger_enable(&logger_cfg);                   /* Data Logger Flash/SD */
+    (void)raf_service_logger_enable(&logger_cfg);                   /* Flash/SD Data Logger */
     (void)raf_service_ble_enable(&ble_cfg, on_ble_rx_line, NULL);   /* Bluetooth BLE (NimBLE) */
     (void)raf_service_ota_enable(&ota_cfg);                         /* OTA + Rollback */
 

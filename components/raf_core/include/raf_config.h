@@ -1,18 +1,18 @@
 /*
  * raf_config.h
  *
- *  RAF Framework - Konfigurasi Compile-Time
+ *  RAF Framework - Compile-Time Configuration
  *  Created on: 19 Sept 2026
  *      Author: Rafdi
  *
- *  Semua konfigurasi framework terpusat di file ini.
- *  User bisa override dengan 2 cara:
+ *  All framework configuration is centralized in this file.
+ *  Users can override settings in two ways:
  *
- *   1. Edit nilai langsung di bawah (paling mudah).
- *   2. Override via build flag:
+ *   1. Edit the values directly below (simplest).
+ *   2. Override via build flags:
  *        idf.py -DRAF_CONFIG_MAX_TASKS=16 build
  *
- *      Atau di CMakeLists.txt:
+ *      Or in CMakeLists.txt:
  *        target_compile_definitions(${COMPONENT_LIB} PRIVATE
  *            RAF_CONFIG_MAX_TASKS=16
  *            RAF_CONFIG_WDT_TIMEOUT_MS=8000)
@@ -26,36 +26,36 @@
  * ============================================================ */
 
 /**
- * @brief Jumlah maksimum task yang bisa didaftarkan.
+ * @brief Maximum number of tasks that can be registered.
  *
- * Setiap task memakan: ~150 byte RAM (slot struct) + stack_size.
- * 16 task x 3072 byte = ~50 KB RAM. Pastikan heap cukup sebelum
- * menaikkan nilai ini.
+ * Each task consumes ~150 bytes of RAM (slot struct) + stack_size.
+ * 16 tasks x 3072 bytes = ~50 KB RAM. Ensure sufficient heap before
+ * increasing this value.
  *
- * Range valid: 1 - 64.
+ * Valid range: 1 - 64.
  */
 #ifndef RAF_CONFIG_MAX_TASKS
 #define RAF_CONFIG_MAX_TASKS 32
 #endif
 
 /**
- * @brief Panjang maksimum nama task (termasuk null terminator).
+ * @brief Maximum task name length (including null terminator).
  *
- * Range valid: 8 - 64.
+ * Valid range: 8 - 64.
  */
 #ifndef RAF_CONFIG_TASK_NAME_MAX_LEN
 #define RAF_CONFIG_TASK_NAME_MAX_LEN 16
 #endif
 
 /**
- * @brief Ukuran stack default per task (byte).
+ * @brief Default stack size per task (bytes).
  *
- * Dipakai jika `raf_task_config_t.stack_size == 0`.
- * 3072 byte cukup untuk task ringan (logging, sensor polling,
- * queue/ring buffer). Task yang memakai printf besar, TLS, atau
- * JSON parsing sebaiknya 4096 - 8192.
+ * Used when `raf_task_config_t.stack_size == 0`.
+ * 3072 bytes is sufficient for lightweight tasks (logging, sensor polling,
+ * queue/ring buffer). Tasks using heavy printf, TLS, or JSON parsing
+ * should use 4096 - 8192.
  *
- * Range valid: 2048 - 16384.
+ * Valid range: 2048 - 16384.
  */
 #ifndef RAF_CONFIG_DEFAULT_STACK_SIZE
 #define RAF_CONFIG_DEFAULT_STACK_SIZE 3072
@@ -66,73 +66,73 @@
  * ============================================================ */
 
 /**
- * @brief Aktifkan task watchdog (1 = aktif, 0 = nonaktif).
+ * @brief Enable task watchdog (1 = enabled, 0 = disabled).
  *
  * Recommended: 1.
- * Nonaktifkan hanya untuk debugging atau jika ada task yang
- * memang tidak boleh di-reset oleh WDT (rare).
+ * Disable only for debugging or if a task must never be reset by
+ * the WDT (rare).
  */
 #ifndef RAF_CONFIG_WDT_ENABLED
 #define RAF_CONFIG_WDT_ENABLED 1
 #endif
 
 /**
- * @brief WDT timeout default (ms).
+ * @brief Default WDT timeout (ms).
  *
- * Nilai ini menjadi MINIMUM. Jika auto-expand aktif (lihat bawah)
- * dan ada task dengan period lebih lama, WDT akan otomatis
- * diperpanjang.
+ * This value is the MINIMUM. If auto-expand is enabled (see below)
+ * and a task has a longer period, the WDT timeout is automatically
+ * extended.
  *
- * Range aman: 1000 - 30000 ms.
+ * Safe range: 1000 - 30000 ms.
  */
 #ifndef RAF_CONFIG_WDT_TIMEOUT_MS
 #define RAF_CONFIG_WDT_TIMEOUT_MS 12000
 #endif
 
 /**
- * @brief Auto-expand WDT jika ada task dengan period panjang.
+ * @brief Auto-expand WDT if any task has a long period.
  *
- * Jika 1 (default):
+ * If 1 (default):
  *   WDT timeout = MAX(RAF_CONFIG_WDT_TIMEOUT_MS, max_period + grace)
  *
- * Jika 0:
+ * If 0:
  *   WDT timeout = RAF_CONFIG_WDT_TIMEOUT_MS (fixed)
- *   User bertanggung jawab jika ada task dengan period > timeout.
- *   Framework akan log warning jika mendeteksi hal ini.
+ *   The user is responsible if any task has period > timeout.
+ *   The framework will log a warning when this is detected.
  */
 #ifndef RAF_CONFIG_WDT_AUTO_EXPAND
 #define RAF_CONFIG_WDT_AUTO_EXPAND 1
 #endif
 
 /**
- * @brief Grace margin untuk auto-expand (ms).
+ * @brief Grace margin for auto-expand (ms).
  *
- * WDT timeout = max_period + margin saat auto-expand aktif.
- * Margin harus cukup untuk satu iterasi task yang paling lambat.
+ * WDT timeout = max_period + margin when auto-expand is enabled.
+ * Margin must be sufficient for one iteration of the slowest task.
  */
 #ifndef RAF_CONFIG_WDT_GRACE_MARGIN_MS
 #define RAF_CONFIG_WDT_GRACE_MARGIN_MS 3000
 #endif
 
 /**
- * @brief Perilaku saat timeout WDT (1 = panic/reboot, 0 = hanya warning).
+ * @brief Behavior on WDT timeout (1 = panic/reboot, 0 = warning only).
  *
- * Framework meng-override setelan `CONFIG_ESP_TASK_WDT_PANIC` di sdkconfig
- * saat `raf_init()` berjalan. Set 0 bila saat development ingin device
- * tetap hidup walau ada task yang macet.
+ * The framework overrides `CONFIG_ESP_TASK_WDT_PANIC` in sdkconfig
+ * when `raf_init()` runs. Set to 0 during development if the device
+ * should stay alive even when a task hangs.
  */
 #ifndef RAF_CONFIG_WDT_TRIGGER_PANIC
 #define RAF_CONFIG_WDT_TRIGGER_PANIC 1
 #endif
 
 /**
- * @brief Bitmask core yang idle task-nya ikut diawasi WDT.
+ * @brief Bitmask of cores whose idle tasks are watched by the WDT.
  *
- * 0        = idle task tidak diawasi (default; aman untuk task
- *            prioritas tinggi yang menyita CPU).
- * 0x1 / 0x2 / 0x3 = idle task core 0 / core 1 / keduanya diawasi.
+ * 0        = idle tasks not watched (default; safe for high-priority
+ *            tasks that consume CPU).
+ * 0x1 / 0x2 / 0x3 = idle task on core 0 / core 1 / both watched.
  *
- * Framework meng-override `CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPUx`.
+ * The framework overrides `CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPUx`.
  */
 #ifndef RAF_CONFIG_WDT_IDLE_CORE_MASK
 #define RAF_CONFIG_WDT_IDLE_CORE_MASK 0
@@ -143,27 +143,27 @@
  * ============================================================ */
 
 #if RAF_CONFIG_MAX_TASKS < 1 || RAF_CONFIG_MAX_TASKS > 64
-#error "RAF_CONFIG_MAX_TASKS harus antara 1 dan 64"
+#error "RAF_CONFIG_MAX_TASKS must be between 1 and 64"
 #endif
 
 #if RAF_CONFIG_TASK_NAME_MAX_LEN < 8 || RAF_CONFIG_TASK_NAME_MAX_LEN > 64
-#error "RAF_CONFIG_TASK_NAME_MAX_LEN harus antara 8 dan 64"
+#error "RAF_CONFIG_TASK_NAME_MAX_LEN must be between 8 and 64"
 #endif
 
 #if RAF_CONFIG_DEFAULT_STACK_SIZE < 2048 || RAF_CONFIG_DEFAULT_STACK_SIZE > 16384
-#error "RAF_CONFIG_DEFAULT_STACK_SIZE harus antara 2048 dan 16384 byte"
+#error "RAF_CONFIG_DEFAULT_STACK_SIZE must be between 2048 and 16384 bytes"
 #endif
 
 #if RAF_CONFIG_WDT_TIMEOUT_MS < 100
-#error "RAF_CONFIG_WDT_TIMEOUT_MS minimal 100 ms"
+#error "RAF_CONFIG_WDT_TIMEOUT_MS must be at least 100 ms"
 #endif
 
 #if RAF_CONFIG_WDT_GRACE_MARGIN_MS < 100
-#error "RAF_CONFIG_WDT_GRACE_MARGIN_MS minimal 100 ms"
+#error "RAF_CONFIG_WDT_GRACE_MARGIN_MS must be at least 100 ms"
 #endif
 
 #if RAF_CONFIG_WDT_IDLE_CORE_MASK < 0 || RAF_CONFIG_WDT_IDLE_CORE_MASK > 3
-#error "RAF_CONFIG_WDT_IDLE_CORE_MASK harus 0..3"
+#error "RAF_CONFIG_WDT_IDLE_CORE_MASK must be 0..3"
 #endif
 
 #endif /* RAF_CORE_RAF_CONFIG_H_ */

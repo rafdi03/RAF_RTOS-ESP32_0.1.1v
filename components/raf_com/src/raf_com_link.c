@@ -70,7 +70,7 @@ static void link_tx_task(void *arg)
                 (primary == RAF_LINK_CAN) ? RAF_LINK_UART : RAF_LINK_CAN;
 
             if (is_link_healthy(fallback)) {
-                ESP_LOGW(TAG, "TX %s gagal (%s), fallback ke %s",
+                ESP_LOGW(TAG, "TX %s failed (%s), falling back to %s",
                          raf_com_link_name(primary),
                          esp_err_to_name(err),
                          raf_com_link_name(fallback));
@@ -274,7 +274,7 @@ esp_err_t raf_com_link_select(raf_com_link_type_t target)
         const raf_com_link_type_t kept = s_active;
         xSemaphoreGive(s_lock);
 
-        ESP_LOGW(TAG, "request %s tidak terdeteksi, tetap pakai %s",
+        ESP_LOGW(TAG, "requested %s not detected, keeping %s",
                  raf_com_link_name(target), raf_com_link_name(kept));
         return ESP_ERR_NOT_FOUND;
     }
@@ -283,7 +283,7 @@ esp_err_t raf_com_link_select(raf_com_link_type_t target)
     s_active = target;
     xSemaphoreGive(s_lock);
 
-    ESP_LOGI(TAG, "transport aktif -> %s", raf_com_link_name(target));
+    ESP_LOGI(TAG, "active transport -> %s", raf_com_link_name(target));
     return ESP_OK;
 }
 

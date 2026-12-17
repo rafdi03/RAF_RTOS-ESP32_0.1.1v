@@ -1,21 +1,21 @@
 /*
  * raf_com_mqtt.c
  *
- *  RAF Com - MQTT Transport (Fase 3a)
+ *  RAF Com - MQTT Transport (Phase 3a)
  *
- *  Desain (sesuai kontrak 3b/3c):
- *    - Sink buffer = raf_com_mqtt_publish_now (topic, data, len, qos, ctx).
- *    - Subscribe fn cmd = raf_com_mqtt_subscribe (topic, qos, ctx).
- *    - MQTT_EVENT_DATA dipush ke queue cmd via raf_com_cmd_queue_push
- *      (non-blocking, tidak ada parsing di sini).
+ *  Design (per 3b/3c contracts):
+ *    - Buffer sink = raf_com_mqtt_publish_now (topic, data, len, qos, ctx).
+ *    - Cmd subscribe fn = raf_com_mqtt_subscribe (topic, qos, ctx).
+ *    - MQTT_EVENT_DATA is pushed to cmd queue via raf_com_cmd_queue_push
+ *      (non-blocking, no parsing here).
  *
- *  Event handler MQTT memakai signature esp_event:
+ *  The MQTT event handler uses the esp_event signature:
  *    void (*)(void *arg, esp_event_base_t base, int32_t event_id,
  *               void *event_data)
- * dan event_data berisi pointer ke esp_mqtt_event_t.
+ *  where event_data points to esp_mqtt_event_t.
  *
- *  Semua fungsi transport ini TIDAK meng-include app_config.h;
- *  config dibaca via raf_com_get_config().
+ *  None of these transport functions include app_config.h;
+ *  config is read via raf_com_get_config().
  */
 
 #include "raf_com_mqtt.h"
@@ -37,7 +37,7 @@ static esp_mqtt_client_handle_t s_client = NULL;
 static raf_com_mqtt_status_t    s_status;
 static volatile bool            s_started = false;
 
-/* Sink untuk buffer: signature dari raf_com_buffer.h sink_t
+/* Sink for buffer: signature from raf_com_buffer.h sink_t
  * (const char *topic, const char *data, int len, int qos, void *ctx). */
 static esp_err_t mqtt_sink(const char *topic, const char *data,
                             int len, int qos, void *ctx)
@@ -46,7 +46,7 @@ static esp_err_t mqtt_sink(const char *topic, const char *data,
     return raf_com_mqtt_publish_now(topic, data, len, qos);
 }
 
-/* Subscribe fn untuk cmd: signature dari raf_com_cmd.h
+/* Subscribe fn for cmd: signature from raf_com_cmd.h
  * (const char *topic, int qos, void *ctx). */
 static esp_err_t mqtt_subscribe_fn(const char *topic, int qos, void *ctx)
 {
@@ -55,7 +55,7 @@ static esp_err_t mqtt_subscribe_fn(const char *topic, int qos, void *ctx)
 }
 
 /* ============================================================
- * Event handler MQTT
+ * MQTT event handler
  * ============================================================ */
 static void mqtt_event_handler(void *arg, esp_event_base_t base,
                                int32_t event_id, void *event_data)
@@ -72,7 +72,7 @@ static void mqtt_event_handler(void *arg, esp_event_base_t base,
         s_status.connected = true;
         s_status.connect_count++;
 
-        /* LWT online: kirim nilai online (mis. "1"). */
+        /* LWT online: publish online value (e.g. "1"). */
         if (cfg != NULL &&
             cfg->mqtt.lwt_topic != NULL &&
             cfg->mqtt.lwt_online != NULL &&
@@ -100,8 +100,8 @@ static void mqtt_event_handler(void *arg, esp_event_base_t base,
     }
 
     case MQTT_EVENT_DATA: {
-        /* Pindah ke queue cmd. Tidak ada parsing di sini
-         * (aturan R1: task MQTT hanya menyalin). */
+        /* Forward to cmd queue. No parsing here
+         * (rule R1: MQTT task only copies). */
         if (ev->topic != NULL && ev->topic_len > 0 &&
             ev->data != NULL) {
             (void)raf_com_cmd_queue_push(ev->topic, ev->topic_len,
@@ -134,11 +134,11 @@ esp_err_t raf_com_mqtt_start(void)
 
     const raf_com_cfg_t *cfg = raf_com_get_config();
     if (cfg != NULL && !cfg->mqtt.enabled) {
-        ESP_LOGI(TAG, "MQTT dinonaktifkan");
+        ESP_LOGI(TAG, "MQTT disabled");
         return ESP_OK;
     }
     if (cfg == NULL || cfg->mqtt.uri == NULL || cfg->mqtt.uri[0] == '\0') {
-        ESP_LOGE(TAG, "mqtt start: config belum ada uri");
+        ESP_LOGE(TAG, "mqtt start: config has no uri");
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -171,7 +171,7 @@ esp_err_t raf_com_mqtt_start(void)
 
     s_client = esp_mqtt_client_init(&mc);
     if (s_client == NULL) {
-        ESP_LOGE(TAG, "mqtt init gagal");
+        ESP_LOGE(TAG, "mqtt init failed");
         return ESP_FAIL;
     }
 
@@ -183,8 +183,7 @@ esp_err_t raf_com_mqtt_start(void)
     ESP_RETURN_ON_ERROR(esp_mqtt_client_start(s_client), TAG, "start");
 
     /* Bind transport: buffer sink + cmd subscribe fn.
-     * Ini memastikan buffer/cmd tetap generic dan tidak
-     * perlu diubah untuk MQTT. */
+     * This keeps buffer/cmd generic and avoids coupling them to MQTT. */
     ESP_RETURN_ON_ERROR(
         raf_com_buffer_set_sink(mqtt_sink, NULL),
         TAG, "bind buffer sink");
@@ -213,7 +212,7 @@ esp_err_t raf_com_mqtt_stop(void)
         s_client = NULL;
     }
 
-    /* Lepas binding supaya tidak ada transport yang menang. */
+    /* Unbind transport callbacks cleanly. */
     (void)raf_com_buffer_set_sink(NULL, NULL);
     (void)raf_com_cmd_set_subscribe_fn(NULL, NULL);
 

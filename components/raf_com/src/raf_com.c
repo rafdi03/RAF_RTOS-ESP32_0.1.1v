@@ -3,23 +3,23 @@
  *
  *  RAF Com - Lifecycle
  *
- *  Fase 1 : validasi config, simpan config, status snapshot.
- *  Fase 2a: event bus (queue + task dispatcher) ikut hidup di start().
- *  Fase 2b: driver WiFi STA (raf_com_wifi.c) - hanya publish event.
- *  Fase 2c: netmgr (raf_com_netmgr.c) - pemilik tunggal reconnect.
- *  Fase 3b: offline buffer (raf_com_buffer.c) - bounded, sink terpisah.
- *  Fase 3c: command dispatcher (raf_com_cmd.c) - queue + task sendiri.
- *  Fase 3a: MQTT transport (raf_com_mqtt.c) - sink buffer + subscribe
- *          fn cmd, LWT, raf_com_publish() dengan fallback buffer.
+ *  Phase 1 : validate config, store config, status snapshot.
+ *  Phase 2a: event bus (queue + dispatcher task) started in start().
+ *  Phase 2b: WiFi STA driver (raf_com_wifi.c) - only publishes events.
+ *  Phase 2c: netmgr (raf_com_netmgr.c) - sole owner of reconnects.
+ *  Phase 3b: offline buffer (raf_com_buffer.c) - bounded, decoupled sink.
+ *  Phase 3c: command dispatcher (raf_com_cmd.c) - own queue + task.
+ *  Phase 3a: MQTT transport (raf_com_mqtt.c) - buffer sink + cmd subscribe
+ *            fn, LWT, raf_com_publish() with buffer fallback.
  *
- *  Yang BELUM ada (fase berikutnya):
- *    - Fase 3d: health beacon
- *    - Fase 6 : HTTP diagnostic
+ *  Not yet implemented (future phases):
+ *    - Phase 3d: health beacon
+ *    - Phase 6 : HTTP diagnostics
  *
- *  Catatan desain:
- *    - raf_com_stop() sengaja INDEPENDEN dari raf_stop() (raf_core).
- *      Tidak ada lifecycle framework yang saling bergantung sebelum
- *      keduanya teruji di hardware.
+ *  Design note:
+ *    - raf_com_stop() is intentionally INDEPENDENT from raf_stop() (raf_core).
+ *      No mutually dependent framework lifecycles until both are verified
+ *      on hardware.
  */
 
 #include "raf_com.h"
@@ -58,30 +58,30 @@ static bool raf_com_str_valid(const char *s)
 static esp_err_t raf_com_validate(const raf_com_cfg_t *cfg)
 {
     if (cfg == NULL) {
-        ESP_LOGE(TAG, "cfg NULL");
+        ESP_LOGE(TAG, "cfg is NULL");
         return ESP_ERR_INVALID_ARG;
     }
     if (!raf_com_str_valid(cfg->device_id)) {
-        ESP_LOGE(TAG, "device_id kosong");
+        ESP_LOGE(TAG, "device_id is empty");
         return ESP_ERR_INVALID_ARG;
     }
     if (cfg->wifi.enabled) {
         if (!raf_com_str_valid(cfg->wifi.ssid)) {
-            ESP_LOGE(TAG, "wifi.ssid kosong");
+            ESP_LOGE(TAG, "wifi.ssid is empty");
             return ESP_ERR_INVALID_ARG;
         }
         if (cfg->wifi.retry_max < 0 || cfg->wifi.retry_delay_ms < 0) {
-            ESP_LOGE(TAG, "wifi retry negatif");
+            ESP_LOGE(TAG, "negative wifi retry parameter");
             return ESP_ERR_INVALID_ARG;
         }
     }
     if (cfg->mqtt.enabled) {
         if (!raf_com_str_valid(cfg->mqtt.uri)) {
-            ESP_LOGE(TAG, "mqtt.uri kosong");
+            ESP_LOGE(TAG, "mqtt.uri is empty");
             return ESP_ERR_INVALID_ARG;
         }
         if (cfg->mqtt.keepalive_s <= 0) {
-            ESP_LOGE(TAG, "mqtt.keepalive_s harus > 0");
+            ESP_LOGE(TAG, "mqtt.keepalive_s must be > 0");
             return ESP_ERR_INVALID_ARG;
         }
     }
@@ -90,11 +90,11 @@ static esp_err_t raf_com_validate(const raf_com_cfg_t *cfg)
         return ESP_ERR_INVALID_ARG;
     }
     if (cfg->buffer.cmd_queue_depth <= 0) {
-        ESP_LOGE(TAG, "buffer.cmd_queue_depth harus > 0");
+        ESP_LOGE(TAG, "buffer.cmd_queue_depth must be > 0");
         return ESP_ERR_INVALID_ARG;
     }
     if (cfg->health.enabled && !raf_com_str_valid(cfg->health.topic)) {
-        ESP_LOGE(TAG, "health.topic kosong");
+        ESP_LOGE(TAG, "health.topic is empty");
         return ESP_ERR_INVALID_ARG;
     }
     return ESP_OK;
@@ -113,34 +113,34 @@ esp_err_t raf_com_init(const raf_com_cfg_t *cfg)
 
     esp_err_t err = raf_com_validate(cfg);
     if (err != ESP_OK) {
-        /* State TETAP UNINITIALIZED: pemanggil boleh perbaiki config
-         * lalu memanggil init lagi. Lihat kontrak di raf_com_types.h. */
+        /* State REMAINS UNINITIALIZED: caller may fix config and call
+         * init again. See contract in raf_com_types.h. */
         return err;
     }
 
     s_lock = xSemaphoreCreateMutex();
     if (s_lock == NULL) {
-        ESP_LOGE(TAG, "gagal membuat mutex");
+        ESP_LOGE(TAG, "failed to create mutex");
         s_state = RAF_COM_STATE_ERROR;
         return ESP_ERR_NO_MEM;
     }
 
-    /* Config disalin lebih awal: modul wifi/netmgr membacanya saat init. */
+    /* Copy config early: wifi/netmgr modules read it during init. */
     memcpy(&s_cfg, cfg, sizeof(s_cfg));
 
     err = raf_com_event_init();
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "event bus init gagal: %s", esp_err_to_name(err));
+        ESP_LOGE(TAG, "event bus init failed: %s", esp_err_to_name(err));
         vSemaphoreDelete(s_lock);
         s_lock  = NULL;
         s_state = RAF_COM_STATE_ERROR;
         return err;
     }
 
-    /* Fase 2b: driver WiFi disiapkan (belum connect). */
+    /* Phase 2b: prepare WiFi driver (not connected yet). */
     err = raf_com_wifi_init(&s_cfg);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "wifi init gagal: %s", esp_err_to_name(err));
+        ESP_LOGE(TAG, "wifi init failed: %s", esp_err_to_name(err));
         (void)raf_com_event_deinit();
         vSemaphoreDelete(s_lock);
         s_lock  = NULL;
@@ -148,10 +148,10 @@ esp_err_t raf_com_init(const raf_com_cfg_t *cfg)
         return err;
     }
 
-    /* Fase 2c: daftarkan subscriber event bus (harus sebelum bus jalan). */
+    /* Phase 2c: register event bus subscribers (must precede bus start). */
     err = raf_com_netmgr_init(&s_cfg);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "netmgr init gagal: %s", esp_err_to_name(err));
+        ESP_LOGE(TAG, "netmgr init failed: %s", esp_err_to_name(err));
         (void)raf_com_wifi_deinit();
         (void)raf_com_event_deinit();
         vSemaphoreDelete(s_lock);
@@ -160,10 +160,10 @@ esp_err_t raf_com_init(const raf_com_cfg_t *cfg)
         return err;
     }
 
-    /* Fase 3b: offline buffer. Hanya queue; task dibuat saat start. */
+    /* Phase 3b: offline buffer. Queue only; task created at start. */
     err = raf_com_buffer_init(&s_cfg);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "buffer init gagal: %s", esp_err_to_name(err));
+        ESP_LOGE(TAG, "buffer init failed: %s", esp_err_to_name(err));
         (void)raf_com_netmgr_deinit();
         (void)raf_com_wifi_deinit();
         (void)raf_com_event_deinit();
@@ -173,11 +173,11 @@ esp_err_t raf_com_init(const raf_com_cfg_t *cfg)
         return err;
     }
 
-    /* Fase 3c: command dispatcher. Subscribe MQTT_CONNECTED di sini,
-     * jadi harus sebelum event bus jalan. */
+    /* Phase 3c: command dispatcher. Subscribes to MQTT_CONNECTED here,
+     * so must run before the event bus starts. */
     err = raf_com_cmd_init(&s_cfg);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "cmd init gagal: %s", esp_err_to_name(err));
+        ESP_LOGE(TAG, "cmd init failed: %s", esp_err_to_name(err));
         (void)raf_com_buffer_deinit();
         (void)raf_com_netmgr_deinit();
         (void)raf_com_wifi_deinit();
@@ -190,7 +190,7 @@ esp_err_t raf_com_init(const raf_com_cfg_t *cfg)
 
     err = raf_com_uart_init(&s_cfg);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "uart init gagal: %s", esp_err_to_name(err));
+        ESP_LOGE(TAG, "uart init failed: %s", esp_err_to_name(err));
         (void)raf_com_cmd_deinit();
         (void)raf_com_buffer_deinit();
         (void)raf_com_netmgr_deinit();
@@ -206,7 +206,7 @@ esp_err_t raf_com_init(const raf_com_cfg_t *cfg)
 
     err = raf_com_link_init();
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "link init gagal: %s", esp_err_to_name(err));
+        ESP_LOGE(TAG, "link init failed: %s", esp_err_to_name(err));
         (void)raf_com_can_deinit();
         (void)raf_com_uart_deinit();
         (void)raf_com_cmd_deinit();
@@ -227,8 +227,8 @@ esp_err_t raf_com_init(const raf_com_cfg_t *cfg)
              s_cfg.device_id,
              (s_cfg.device_model != NULL) ? s_cfg.device_model : "-",
              (s_cfg.fw_version != NULL) ? s_cfg.fw_version : "-");
-    ESP_LOGI(TAG, "init: event bus siap; %s; buffer+cmd siap; MQTT transport siap (Fase 3a)",
-             s_cfg.wifi.enabled ? "driver WiFi siap" : "WiFi dimatikan");
+    ESP_LOGI(TAG, "init: event bus ready; %s; buffer+cmd ready; MQTT transport ready (Phase 3a)",
+             s_cfg.wifi.enabled ? "WiFi driver ready" : "WiFi disabled");
 
     return ESP_OK;
 }
@@ -242,36 +242,36 @@ esp_err_t raf_com_start(void)
 
     esp_err_t err = raf_com_event_start();
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "raf_com_start: event bus gagal: %s",
+        ESP_LOGE(TAG, "raf_com_start: event bus failed: %s",
                  esp_err_to_name(err));
         return err;
     }
 
-    /* Fase 3b: task flush offline buffer. */
+    /* Phase 3b: offline buffer flush task. */
     err = raf_com_buffer_start();
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "raf_com_start: buffer gagal: %s",
+        ESP_LOGE(TAG, "raf_com_start: buffer failed: %s",
                  esp_err_to_name(err));
         (void)raf_com_event_stop();
         return err;
     }
 
-    /* Fase 3c: task dispatcher command. */
+    /* Phase 3c: command dispatcher task. */
     err = raf_com_cmd_start();
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "raf_com_start: cmd gagal: %s",
+        ESP_LOGE(TAG, "raf_com_start: cmd failed: %s",
                  esp_err_to_name(err));
         (void)raf_com_buffer_stop();
         (void)raf_com_event_stop();
         return err;
     }
 
-    /* Fase 2b: driver WiFi. Kegagalan di sini bukan kesalahan config,
-     * jadi state tetap INITIALIZED dan start boleh dicoba lagi. */
+    /* Phase 2b: WiFi driver. Failure here is not a config error, so
+     * state remains INITIALIZED and start may be retried. */
     if (s_cfg.wifi.enabled) {
         err = raf_com_wifi_start();
         if (err != ESP_OK) {
-            ESP_LOGE(TAG, "raf_com_start: wifi gagal: %s",
+            ESP_LOGE(TAG, "raf_com_start: wifi failed: %s",
                      esp_err_to_name(err));
             (void)raf_com_cmd_stop();
             (void)raf_com_buffer_stop();
@@ -280,10 +280,10 @@ esp_err_t raf_com_start(void)
         }
     }
 
-    /* Fase 2c: netmgr. Setelah ini, hanya netmgr yang mengatur connect. */
+    /* Phase 2c: netmgr. From here on, only netmgr manages connections. */
     err = raf_com_netmgr_start();
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "raf_com_start: netmgr gagal: %s",
+        ESP_LOGE(TAG, "raf_com_start: netmgr failed: %s",
                  esp_err_to_name(err));
         (void)raf_com_cmd_stop();
         (void)raf_com_buffer_stop();
@@ -292,12 +292,12 @@ esp_err_t raf_com_start(void)
         return err;
     }
 
-    /* Fase 3a: MQTT transport (butuh network, jadi hanya bila WiFi
-     * aktif). Bind buffer sink + cmd subscribe fn. */
+    /* Phase 3a: MQTT transport (requires network, so only when WiFi is
+     * enabled). Binds buffer sink + cmd subscribe fn. */
     if (s_cfg.wifi.enabled) {
         err = raf_com_mqtt_start();
         if (err != ESP_OK) {
-            ESP_LOGE(TAG, "raf_com_start: mqtt gagal: %s",
+            ESP_LOGE(TAG, "raf_com_start: mqtt failed: %s",
                      esp_err_to_name(err));
             (void)raf_com_mqtt_stop();
             (void)raf_com_cmd_stop();
@@ -309,10 +309,10 @@ esp_err_t raf_com_start(void)
         }
     }
 
-    /* Fase 3d: health beacon task. */
+    /* Phase 3d: health beacon task. */
     err = raf_com_health_start();
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "raf_com_start: health gagal: %s",
+        ESP_LOGE(TAG, "raf_com_start: health failed: %s",
                  esp_err_to_name(err));
         (void)raf_com_health_stop();
         (void)raf_com_mqtt_stop();
@@ -326,7 +326,7 @@ esp_err_t raf_com_start(void)
 
     err = raf_com_uart_start();
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "raf_com_start: uart gagal: %s",
+        ESP_LOGE(TAG, "raf_com_start: uart failed: %s",
                  esp_err_to_name(err));
         (void)raf_com_uart_stop();
         (void)raf_com_health_stop();
@@ -343,7 +343,7 @@ esp_err_t raf_com_start(void)
 
     err = raf_com_link_start();
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "raf_com_start: link gagal: %s",
+        ESP_LOGE(TAG, "raf_com_start: link failed: %s",
                  esp_err_to_name(err));
         (void)raf_com_link_stop();
         (void)raf_com_can_stop();
@@ -371,18 +371,18 @@ esp_err_t raf_com_stop(void)
 {
     if (s_state != RAF_COM_STATE_RUNNING &&
         s_state != RAF_COM_STATE_INITIALIZED) {
-        ESP_LOGE(TAG, "raf_com_stop: state %d tidak bisa di-stop", (int)s_state);
+        ESP_LOGE(TAG, "raf_com_stop: state %d cannot be stopped", (int)s_state);
         return ESP_ERR_INVALID_STATE;
     }
 
-    /* Urutan penting:
-     *   1. hentikan netmgr (tidak ada lagi yang memanggil connect)
-     *   2. hentikan driver WiFi
-     *   3. hentikan MQTT client (lepaskan binding buffer/cmd sink)
-     *   4. hentikan task cmd + buffer (keduanya boleh publish event,
-     *      jadi harus berhenti SEBELUM event bus dimatikan)
-     *   4. hentikan event bus (setelah ini tidak ada publish)
-     *   5. baru lepas resource (queue, driver, event group)
+    /* Order matters:
+     *   1. stop netmgr (no more connect calls)
+     *   2. stop WiFi driver
+     *   3. stop MQTT client (unbind buffer/cmd sink)
+     *   4. stop cmd + buffer tasks (both may publish events, so they
+     *      must stop BEFORE the event bus is shut down)
+     *   5. stop event bus (no publishes after this)
+     *   6. finally release resources (queues, drivers, event group)
      */
     (void)raf_com_link_stop();
     (void)raf_com_can_stop();
@@ -396,7 +396,7 @@ esp_err_t raf_com_stop(void)
 
     const esp_err_t err = raf_com_event_stop();
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "raf_com_stop: event stop gagal: %s",
+        ESP_LOGE(TAG, "raf_com_stop: event stop failed: %s",
                  esp_err_to_name(err));
         return err;
     }
@@ -412,14 +412,14 @@ esp_err_t raf_com_stop(void)
 
     s_state = RAF_COM_STATE_STOPPED;
 
-    /* Mutex sengaja TIDAK dihapus: STOPPED terminal di v1.0, dan
-     * menghindari race dengan pembaca status yang masih berjalan. */
-    ESP_LOGI(TAG, "stop OK - state STOPPED (terminal di v1.0)");
+    /* Mutex is intentionally NOT deleted: STOPPED is terminal in v1.0, and
+     * this avoids races with still-running status readers. */
+    ESP_LOGI(TAG, "stop OK - state STOPPED (terminal in v1.0)");
     return ESP_OK;
 }
 
 /* ============================================================
- * Publish publik
+ * Public publish
  * ============================================================ */
 
 esp_err_t raf_com_publish(const char *topic, const char *data, int qos)
@@ -431,8 +431,8 @@ esp_err_t raf_com_publish(const char *topic, const char *data, int qos)
         return ESP_ERR_INVALID_ARG;
     }
 
-    /* Coba langsung ke MQTT. Jika MQTT belum terhubung/berjalan,
-     * jatuh ke offline buffer. */
+    /* Try MQTT directly. If MQTT is not connected/running,
+     * fall back to the offline buffer. */
     if (raf_com_mqtt_publish_now(topic, data, strlen(data), qos) == ESP_OK) {
         return ESP_OK;
     }
@@ -454,8 +454,8 @@ raf_com_status_t raf_com_get_status(void)
     raf_com_status_t st;
     memset(&st, 0, sizeof(st));
 
-    /* Diambil di luar mutex raf_com: spinlock wifi hanya sebentar dan
-     * tidak pernah memanggil balik ke raf_com (tidak ada deadlock). */
+    /* Acquired outside raf_com mutex: wifi spinlock is brief and never
+     * calls back into raf_com (no deadlock possible). */
     const raf_com_wifi_status_t ws = raf_com_wifi_get_status();
     const raf_com_mqtt_status_t ms = raf_com_mqtt_get_status();
 

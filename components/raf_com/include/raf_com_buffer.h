@@ -1,28 +1,28 @@
 /*
  * raf_com_buffer.h
  *
- *  RAF Com - Offline Buffer (Fase 3b)
+ *  RAF Com - Offline Buffer (Phase 3b)
  *
- *  Tujuan: data yang gagal dikirim saat offline tidak hilang. Buffer
- *  dibatasi (bounded) supaya RAM tidak tumbuh tanpa kendali:
- *    - kapasitas dihitung dari cfg->buffer.buffer_bytes pada init
- *    - queue penuh  -> item TERTUA dibuang (FIFO), event BUFFER_FULL
- *    - item terlalu panjang -> ditolak, event BUFFER_FULL
- *    - item lebih tua dari cfg->buffer.ttl_ms -> dibuang saat flush
+ *  Goal: prevent data sent while offline from being lost. The buffer is
+ *  bounded so RAM does not grow without limit:
+ *    - capacity is calculated from cfg->buffer.buffer_bytes on init
+ *    - queue full           -> OLDEST item dropped (FIFO), RAF_EV_BUFFER_FULL event
+ *    - item too long        -> rejected, RAF_EV_BUFFER_FULL event
+ *    - item older than cfg->buffer.ttl_ms -> dropped on flush
  *
- *  Buffer TIDAK tahu apa itu MQTT. Ia memanggil "sink" yang didaftarkan
- *  modul transport (Fase 3a: raf_com_mqtt.c). Dengan begitu 3b bisa
- *  dibangun dan diuji sebelum 3a ada, dan tidak ada dependensi melingkar.
+ *  The buffer does NOT know what MQTT is. It calls a "sink" registered by
+ *  the transport module (Phase 3a: raf_com_mqtt.c). This allows 3b to be
+ *  built and tested before 3a exists, and avoids circular dependencies.
  *
- *  Sink dipanggil dari task buffer ("raf_buf"), bukan dari task pemanggil
- *  raf_com_buffer_push(). Sink boleh melakukan operasi jaringan singkat,
- *  tetapi TIDAK boleh memblokir lama (target < 50 ms); kalau gagal,
- *  buffer mencoba lagi 500 ms kemudian.
+ *  The sink is invoked from the buffer task ("raf_buf"), not from the task
+ *  calling raf_com_buffer_push(). The sink may perform brief network
+ *  operations, but MUST NOT block for long (target < 50 ms); if it fails,
+ *  the buffer retries 500 ms later.
  *
- *  Nilai event RAF_EV_BUFFER_FULL:
- *    1 = overflow (item tertua dibuang)
- *    2 = payload terlalu panjang (ditolak)
- *    3 = TTL kedaluwarsa (dibuang saat flush)
+ *  RAF_EV_BUFFER_FULL event values:
+ *    1 = overflow (oldest item dropped)
+ *    2 = payload too long (rejected)
+ *    3 = TTL expired (dropped on flush)
  */
 
 #ifndef RAF_COM_BUFFER_H_
@@ -44,10 +44,10 @@ extern "C" {
 #define RAF_COM_BUF_DATA_MAX  192
 
 /**
- * @brief Fungsi transport yang dipanggil saat flush.
+ * @brief Transport function called during flush.
  *
- * @return ESP_OK item terkirim dan boleh dihapus dari queue.
- *         Error apa pun -> item dipertahankan, dicoba lagi nanti.
+ * @return ESP_OK item sent and may be removed from queue.
+ *         Any error -> keep item and retry later.
  */
 typedef esp_err_t (*raf_com_buffer_sink_t)(const char *topic,
                                            const char *data,
@@ -56,47 +56,47 @@ typedef esp_err_t (*raf_com_buffer_sink_t)(const char *topic,
                                            void *ctx);
 
 typedef struct {
-    uint32_t pushed;            /* total push diterima             */
-    uint32_t sent;              /* total item berhasil dikirim     */
-    uint32_t dropped_overflow;  /* item dibuang karena queue penuh */
-    uint32_t dropped_ttl;       /* item dibuang karena kedaluwarsa */
-    uint32_t rejected;          /* topic/data terlalu panjang      */
-    uint32_t count;             /* isi queue saat snapshot         */
-    uint32_t capacity;          /* kapasitas entri                 */
+    uint32_t pushed;            /* total pushes accepted           */
+    uint32_t sent;              /* total items successfully sent   */
+    uint32_t dropped_overflow;  /* items dropped due to queue full */
+    uint32_t dropped_ttl;       /* items dropped due to TTL expiry */
+    uint32_t rejected;          /* topic/data too long             */
+    uint32_t count;             /* queue depth at snapshot         */
+    uint32_t capacity;          /* entry capacity                  */
 } raf_com_buffer_stats_t;
 
-/** @brief Buat queue. Tanpa task. Dipanggil raf_com_init(). */
+/** @brief Create queue. No task. Called by raf_com_init(). */
 esp_err_t raf_com_buffer_init(const raf_com_cfg_t *cfg);
 
-/** @brief Buat task flush. Dipanggil raf_com_start(). */
+/** @brief Create flush task. Called by raf_com_start(). */
 esp_err_t raf_com_buffer_start(void);
 
-/** @brief Hentikan task flush (maks 1 detik). */
+/** @brief Stop flush task (max 1 second). */
 esp_err_t raf_com_buffer_stop(void);
 
-/** @brief Hapus queue + semaphore. Aman walau belum init. */
+/** @brief Delete queue and semaphore. Safe even if not initialized. */
 esp_err_t raf_com_buffer_deinit(void);
 
-/** @brief Daftarkan transport. Boleh dipanggil sebelum/sesudah start. */
+/** @brief Register transport sink. May be called before or after start. */
 esp_err_t raf_com_buffer_set_sink(raf_com_buffer_sink_t sink, void *ctx);
 
 /**
- * @brief Masukkan item ke buffer. NON-BLOCKING.
+ * @brief Push item into buffer. NON-BLOCKING.
  *
- * @retval ESP_ERR_INVALID_STATE buffer belum init
- * @retval ESP_ERR_INVALID_ARG   topic/data NULL
- * @retval ESP_ERR_INVALID_SIZE  topic/data melebihi batas
- * @retval ESP_ERR_NO_MEM        queue penuh dan item baru ikut gagal masuk
+ * @retval ESP_ERR_INVALID_STATE buffer not initialized
+ * @retval ESP_ERR_INVALID_ARG   topic or data is NULL
+ * @retval ESP_ERR_INVALID_SIZE  topic or data exceeds limit
+ * @retval ESP_ERR_NO_MEM        queue full and new item also failed to enqueue
  */
 esp_err_t raf_com_buffer_push(const char *topic, const char *data, int qos);
 
-/** @brief Bangunkan task flush sekarang (mis. setelah MQTT connect). */
+/** @brief Wake up flush task immediately (e.g., after MQTT connect). */
 void raf_com_buffer_kick_flush(void);
 
 size_t raf_com_buffer_count(void);
 size_t raf_com_buffer_capacity(void);
 
-/** @brief Snapshot statistik (aman dari task mana pun). */
+/** @brief Statistics snapshot (safe from any task). */
 raf_com_buffer_stats_t raf_com_buffer_get_stats(void);
 
 #ifdef __cplusplus

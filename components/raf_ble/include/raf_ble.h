@@ -5,8 +5,8 @@
  *  Created on: 16 Dec 2026
  *      Author: Rafdi
  *
- *  TX memakai ring buffer (raf_rb_t) + task pengirim terpisah sehingga
- *  tidak pernah memblokir sensor/task lain.
+ *  TX uses a ring buffer (raf_rb_t) + a separate sender task so it
+ *  never blocks sensors or other tasks.
  */
 
 #ifndef RAF_BLE_H_

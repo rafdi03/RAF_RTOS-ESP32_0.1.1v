@@ -46,14 +46,14 @@ extern "C" {
 typedef uint16_t raf_task_id_t;
 
 /**
- * @brief State scheduler.
+ * @brief Scheduler state.
  *
- * Lifecycle normal:
+ * Normal lifecycle:
  *   UNINITIALIZED -> INITIALIZED -> REGISTERING -> RUNNING
  *   RUNNING -> (raf_stop) -> STOPPED -> (raf_init) -> INITIALIZED ...
  *
- * ERROR = kondisi fatal (mutex/WDT/task gagal dibuat). Tidak bisa
- * dilanjutkan tanpa reset, kecuali dengan raf_stop() saat masih RUNNING.
+ * ERROR = fatal condition (mutex/WDT/task creation failed). Cannot proceed
+ * without a reset, except via raf_stop() if still RUNNING.
  */
 typedef enum {
     RAF_STATE_UNINITIALIZED = 0,
@@ -83,33 +83,33 @@ typedef void (*raf_task_callback_t)(void *arg);
 /**
  * @brief Task configuration.
  *
- * Field yang wajib: `name`, `period_ms`, `callback`.
- * Field lain boleh 0 -> memakai default.
+ * Required fields: `name`, `period_ms`, `callback`.
+ * Other fields may be 0 to use defaults.
  *
- * PENTING: `priority = 0` TIDAK berarti "default", melainkan invalid.
- * Isi eksplisit RAF_PRIO_* dan RAF_CORE_*. `core = RAF_CORE_0` (0)
- * berarti di-pin ke core 0, bukan "any".
+ * IMPORTANT: `priority = 0` does NOT mean "default"; it is invalid.
+ * Explicitly specify RAF_PRIO_* and RAF_CORE_*. `core = RAF_CORE_0` (0)
+ * means pinned to core 0, not "any".
  */
 typedef struct {
     char                 name[RAF_TASK_NAME_MAX_LEN];
-    uint32_t             period_ms;      /* wajib > 0, minimal 1 tick   */
-    uint32_t             phase_ms;       /* default: 0                  */
-    uint32_t             deadline_ms;    /* default: 0 (= no check)     */
-    raf_priority_t       priority;       /* 1..5, default: 1 jika 0    */
-    raf_core_t           core;           /* default: pin core 0         */
+    uint32_t             period_ms;      /* required > 0, minimum 1 tick */
+    uint32_t             phase_ms;       /* default: 0                   */
+    uint32_t             deadline_ms;    /* default: 0 (= no check)      */
+    raf_priority_t       priority;       /* 1..5, default: 1 if 0        */
+    raf_core_t           core;           /* default: pinned to core 0    */
     uint32_t             stack_size;     /* default: RAF_CONFIG_DEFAULT_STACK_SIZE */
-    raf_task_callback_t  callback;       /* wajib                       */
-    void                *arg;            /* default: NULL               */
-    bool                 enabled_on_boot;/* default: false              */
+    raf_task_callback_t  callback;       /* required                     */
+    void                *arg;            /* default: NULL                */
+    bool                 enabled_on_boot;/* default: false               */
 } raf_task_config_t;
 
 /**
  * @brief Runtime statistics per task.
  *
- * STABILITY: EXTENDED (v1.x). Field baru hanya boleh ditambah di akhir.
+ * STABILITY: EXTENDED (v1.x). New fields may only be appended at the end.
  *
- * `stack_high_water` = sisa stack minimum dalam byte
- * (di ESP-IDF `StackType_t` adalah `uint8_t`).
+ * `stack_high_water` = minimum remaining stack in bytes
+ * (in ESP-IDF `StackType_t` is `uint8_t`).
  */
 typedef struct {
     raf_task_id_t id;
@@ -117,9 +117,9 @@ typedef struct {
     bool          enabled;
 
     uint32_t      execution_count;
-    uint32_t      execution_overruns;   /* durasi > deadline_ms          */
-    uint32_t      deadline_misses;      /* selesai setelah deadline       */
-    uint32_t      missed_periods;       /* perioda terlewat               */
+    uint32_t      execution_overruns;   /* duration > deadline_ms         */
+    uint32_t      deadline_misses;      /* finished after deadline        */
+    uint32_t      missed_periods;       /* skipped periods                */
 
     uint32_t      min_exec_us;
     uint32_t      max_exec_us;
@@ -134,53 +134,53 @@ typedef struct {
  * ============================================================ */
 
 /**
- * @brief Inisialisasi scheduler (mutex, WDT, slot).
+ * @brief Initialize the scheduler (mutex, WDT, slots).
  *
- * STABILITY: STABLE (v1.x). Perubahan breaking hanya di v2.0.
+ * STABILITY: STABLE (v1.x). Breaking changes only in v2.0.
  *
- * Boleh dipanggil saat state UNINITIALIZED atau STOPPED.
- * Panggilan kedua saat sudah INITIALIZED/RUNNING mengembalikan
+ * May be called when in UNINITIALIZED or STOPPED state.
+ * A second call while already INITIALIZED/RUNNING returns
  * ESP_ERR_INVALID_STATE.
  */
 esp_err_t raf_init(void);
 
 /**
- * @brief Daftarkan satu task. Hanya valid sebelum raf_start().
+ * @brief Register a single task. Only valid before raf_start().
  *
  * STABILITY: STABLE (v1.x).
  *
- * @param config        Konfigurasi task (di-copy, tidak disimpan pointer-nya).
- * @param out_task_id   Opsional; menerima ID task (mulai dari 1).
+ * @param config        Task configuration (copied, pointer is not retained).
+ * @param out_task_id   Optional; receives the task ID (starting from 1).
  *
- * @retval ESP_OK                task terdaftar
- * @retval ESP_ERR_INVALID_ARG   callback NULL, period < 1 tick, deadline > period,
- *                               priority di luar 1..5, atau stack < 2048
- * @retval ESP_ERR_INVALID_STATE dipanggil sebelum raf_init() atau setelah raf_start()
- * @retval ESP_ERR_NO_MEM        slot task penuh (RAF_TASK_MAX)
+ * @retval ESP_OK                task registered
+ * @retval ESP_ERR_INVALID_ARG   NULL callback, period < 1 tick, deadline > period,
+ *                               priority outside 1..5, or stack < 2048
+ * @retval ESP_ERR_INVALID_STATE called before raf_init() or after raf_start()
+ * @retval ESP_ERR_NO_MEM        task slots full (RAF_TASK_MAX)
  */
 esp_err_t raf_task_register(const raf_task_config_t *config,
                             raf_task_id_t *out_task_id);
 
 /**
- * @brief Buat semua task FreeRTOS yang sudah terdaftar.
+ * @brief Create all registered FreeRTOS tasks.
  *
  * STABILITY: STABLE (v1.x).
  *
- * Jika salah satu task gagal dibuat, task yang sudah dibuat dihapus
- * dan state menjadi ERROR.
+ * If any task fails to be created, already-created tasks are deleted
+ * and the state becomes ERROR.
  */
 esp_err_t raf_start(void);
 
 /**
- * @brief Hentikan semua task dan bersihkan resource.
+ * @brief Stop all tasks and clean up resources.
  *
  * STABILITY: STABLE (v1.x).
  *
- * Hanya valid saat RUNNING. Tidak boleh dipanggil dari dalam callback
- * task framework (mengembalikan ESP_ERR_INVALID_STATE).
+ * Only valid while RUNNING. Must not be called from inside a framework
+ * task callback (returns ESP_ERR_INVALID_STATE).
  *
- * Menunggu task keluar dengan timeout max_period + 1000 ms.
- * Sukses -> state STOPPED, slot dibersihkan, raf_init() boleh dipanggil lagi.
+ * Waits for tasks to exit with timeout max_period + 1000 ms.
+ * On success -> state STOPPED, slots cleared, raf_init() may be called again.
  */
 esp_err_t raf_stop(void);
 
@@ -190,13 +190,13 @@ raf_scheduler_state_t raf_get_state(void);
  * Lookup
  * ============================================================ */
 
-/** @brief Jumlah task yang terdaftar. */
+/** @brief Number of registered tasks. */
 size_t raf_get_task_count(void);
 
 /**
- * @brief Cari task ID berdasarkan nama.
+ * @brief Look up task ID by name.
  *
- * @return ESP_OK, ESP_ERR_INVALID_ARG, atau ESP_ERR_NOT_FOUND.
+ * @return ESP_OK, ESP_ERR_INVALID_ARG, or ESP_ERR_NOT_FOUND.
  */
 esp_err_t raf_get_task_id_by_name(const char *name, raf_task_id_t *out_id);
 
@@ -210,14 +210,14 @@ esp_err_t raf_task_enable_by_name(const char *name);
 esp_err_t raf_task_disable_by_name(const char *name);
 
 /**
- * @brief Ubah perioda task saat berjalan.
+ * @brief Change a task's period at runtime.
  *
- * Perioda baru berlaku pada iterasi berikutnya. `deadline_ms` yang
- * sudah ada harus tetap <= perioda baru.
+ * The new period takes effect on the next iteration. Any existing
+ * `deadline_ms` must remain <= the new period.
  */
 esp_err_t raf_task_set_period(raf_task_id_t id, uint32_t period_ms);
 
-/** @brief Salin konfigurasi task yang sedang dipakai. */
+/** @brief Copy the currently active task configuration. */
 esp_err_t raf_task_get_config(raf_task_id_t id, raf_task_config_t *out_cfg);
 
 /* ============================================================

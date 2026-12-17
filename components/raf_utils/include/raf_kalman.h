@@ -1,12 +1,12 @@
 /*
  * raf_kalman.h
  *
- *  RAF Utils - Kalman Filter 1D (skalar)
+ *  RAF Utils - 1D (Scalar) Kalman Filter
  *  Created on: 23 Sept 2026
  *      Author: Rafdi
  *
- *  Cocok untuk smoothing sensor skalar (suhu, pH, jarak, arus).
- *  Model: state = nilai, process noise Q, measurement noise R.
+ *  Suitable for smoothing scalar sensors (temperature, pH, distance, current).
+ *  Model: state = value, process noise Q, measurement noise R.
  */
 
 #ifndef RAF_UTILS_RAF_KALMAN_H_
@@ -19,33 +19,33 @@ extern "C" {
 #endif
 
 typedef struct {
-    float Q;           /* process noise                          */
-    float R;           /* measurement noise (dipaksa >= 1e-6)    */
-    float P;           /* estimasi covariance                    */
-    float x;           /* nilai terfilter                        */
-    bool  initialized; /* false = update pertama langsung pakai z */
+    float Q;           /* process noise                            */
+    float R;           /* measurement noise (clamped >= 1e-6)      */
+    float P;           /* covariance estimate                      */
+    float x;           /* filtered value                           */
+    bool  initialized; /* false = first update uses z directly     */
 } raf_kalman1d_t;
 
 /**
- * @brief Inisialisasi filter.
+ * @brief Initialize the filter.
  *
- * @param kf  Instance filter.
- * @param Q   Process noise (>= 0). Semakin besar = semakin responsif.
- * @param R   Measurement noise (> 0). Semakin besar = semakin halus.
- * @param x0  Nilai awal.
+ * @param kf  Filter instance.
+ * @param Q   Process noise (>= 0). Larger = more responsive.
+ * @param R   Measurement noise (> 0). Larger = smoother.
+ * @param x0  Initial value.
  */
 void  raf_kalman1d_init(raf_kalman1d_t *kf, float Q, float R, float x0);
 
 /**
- * @brief Reset filter.
+ * @brief Reset the filter.
  *
- * `initialized = false`, `P = 1`. Nilai `x` dipertahankan sampai
- * update berikutnya.
+ * `initialized = false`, `P = 1`. Value `x` is preserved until
+ * the next update.
  */
 void  raf_kalman1d_reset(raf_kalman1d_t *kf);
 
 /**
- * @brief Masukkan measurement, kembalikan nilai terfilter.
+ * @brief Feed a measurement and return the filtered value.
  *
  * Update: P += Q; K = P/(P+R); x += K*(z-x); P = (1-K)*P.
  */

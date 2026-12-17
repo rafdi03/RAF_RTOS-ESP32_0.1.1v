@@ -61,7 +61,7 @@ static void rotate_if_needed_locked(void)
     if (rename(s_log_path, s_bak_path) == 0) {
         s_stats.rotations++;
         s_stats.file_bytes = 0U;
-        ESP_LOGI(TAG, "rotasi log -> %s (rot#%lu)",
+        ESP_LOGI(TAG, "log rotation -> %s (rot#%lu)",
                  s_bak_path, (unsigned long)s_stats.rotations);
     }
 }
@@ -109,7 +109,7 @@ static void logger_writer_task(void *arg)
             xSemaphoreGive(s_stat_lock);
         } else {
             raf_rb_free(&s_rb, first);
-            ESP_LOGW(TAG, "gagal buka %s untuk append", s_log_path);
+            ESP_LOGW(TAG, "failed to open %s for append", s_log_path);
         }
 
         xSemaphoreGive(s_file_lock);
@@ -328,7 +328,7 @@ esp_err_t raf_logger_clear(void)
     s_stats.file_bytes = 0U;
     xSemaphoreGive(s_file_lock);
 
-    ESP_LOGI(TAG, "log dibersihkan (%s)", s_log_path);
+    ESP_LOGI(TAG, "log cleared (%s)", s_log_path);
     return ESP_OK;
 }
 

@@ -28,21 +28,21 @@ esp_err_t raf_com_can_stop(void);
 esp_err_t raf_com_can_deinit(void);
 
 /**
- * @brief Daftarkan callback untuk setiap frame/baris RX CAN.
+ * @brief Register callback for each CAN RX frame/line.
  *
  * STABILITY: EXTENDED (v1.x).
  */
 esp_err_t raf_com_can_set_rx_cb(raf_com_can_rx_cb_t cb, void *ctx);
 
 /**
- * @brief Kirim string null-terminated ke CAN Bus (segmentasi 8 byte/frame).
+ * @brief Send null-terminated string to CAN Bus (8-byte/frame segmentation).
  *
  * STABILITY: EXTENDED (v1.x).
  */
 esp_err_t raf_com_can_write_str(const char *str);
 
 /**
- * @brief true bila driver TWAI aktif dan status bus TWAI_STATE_RUNNING.
+ * @brief true if the TWAI driver is active and bus state is TWAI_STATE_RUNNING.
  */
 bool raf_com_can_is_healthy(void);
 

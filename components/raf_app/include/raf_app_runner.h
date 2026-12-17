@@ -5,8 +5,8 @@
  *  Created on: 15 Dec 2026
  *      Author: Rafdi
  *
- *  Generic: tidak bergantung pada driver hardware contoh (relay/imu/lcd).
- *  User cukup mendaftarkan tabel modulnya melalui raf_app_cfg_t.
+ *  Generic: does not depend on example hardware drivers (relay/imu/lcd).
+ *  The user only needs to register their module table via raf_app_cfg_t.
  */
 
 #ifndef RAF_APP_RUNNER_H_
@@ -42,34 +42,34 @@ typedef struct {
 } raf_app_cfg_t;
 
 /**
- * @brief Jalankan seluruh urutan boot framework, modul user, dan task.
+ * @brief Run the entire framework boot sequence, user modules, and tasks.
  *
  * STABILITY: EXTENDED (v1.x).
  */
 esp_err_t raf_app_boot(const raf_app_cfg_t *cfg);
 
 /**
- * @brief Ambil pointer read-only konfigurasi aplikasi aktif.
+ * @brief Get a read-only pointer to the active application configuration.
  */
 const raf_app_cfg_t *raf_app_get_config(void);
 
 /**
- * @brief Cetak ringkasan konfigurasi aktif (Com, WiFi, MQTT, UART, CAN, Health).
+ * @brief Print a summary of the active configuration (Com, WiFi, MQTT, UART, CAN, Health).
  */
 void raf_app_print_config(void);
 
 /**
- * @brief Atur state mesin aplikasi (BOOT, NORMAL, ALARM, DEGRADED).
+ * @brief Set the application state machine (BOOT, NORMAL, ALARM, DEGRADED).
  */
 void raf_app_set_state(raf_app_state_t st);
 
 /**
- * @brief Ambil state mesin aplikasi saat ini.
+ * @brief Get the current application state machine state.
  */
 raf_app_state_t raf_app_get_state(void);
 
 /**
- * @brief Konversi state aplikasi menjadi string yang mudah dibaca.
+ * @brief Convert an application state to a human-readable string.
  */
 const char *raf_app_state_name(raf_app_state_t st);
 

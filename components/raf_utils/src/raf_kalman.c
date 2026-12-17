@@ -35,7 +35,7 @@ float raf_kalman1d_update(raf_kalman1d_t *kf, float measurement)
 {
     if (kf == NULL) return measurement;
 
-    /* Jaga-jaga bila struct diisi manual tanpa init() */
+    /* Safeguard in case the struct was populated manually without init() */
     if (!(kf->R > RAF_KALMAN_R_MIN)) {
         kf->R = RAF_KALMAN_R_MIN;
     }

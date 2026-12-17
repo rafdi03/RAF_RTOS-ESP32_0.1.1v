@@ -5,9 +5,9 @@
  *  Created on: 15 Dec 2026
  *      Author: Rafdi
  *
- *  Mesin boot generik framework: menyalakan komunikasi (raf_com),
- *  dispatcher ISR (raf_app_isr), scheduler + TWDT (raf_core), serta
- *  mendaftarkan tabel modul yang diberikan aplikasi user (main/user_app.c).
+ *  Generic framework boot engine: starts communications (raf_com),
+ *  ISR dispatcher (raf_app_isr), scheduler + TWDT (raf_core), and
+ *  registers the module table provided by the user application (main/user_app.c).
  */
 
 #include "raf_app_runner.h"
@@ -79,7 +79,7 @@ esp_err_t raf_app_boot(const raf_app_cfg_t *cfg)
 
     raf_app_print_config();
 
-    /* 1. Komunikasi (WiFi, MQTT, Event Bus, Buffer, Cmd, Health, UART, CAN) */
+    /* 1. Communications (WiFi, MQTT, Event Bus, Buffer, Cmd, Health, UART, CAN) */
     if (s_cfg.com.enabled) {
         esp_err_t err = raf_com_init(&s_cfg.com);
         if (err != ESP_OK) {
@@ -89,22 +89,22 @@ esp_err_t raf_app_boot(const raf_app_cfg_t *cfg)
             (void)raf_com_link_set_rx_cb(s_cfg.link_rx_cb, s_cfg.link_rx_ctx);
         }
     } else {
-        ESP_LOGW(TAG, "raf_com dinonaktifkan (APP_ENABLE_COM=0)");
+        ESP_LOGW(TAG, "raf_com disabled (APP_ENABLE_COM=0)");
     }
 
-    /* 2. Interrupt GPIO dispatcher (lewat HAL) */
+    /* 2. GPIO interrupt dispatcher (via HAL) */
     esp_err_t err = raf_app_isr_init();
     if (err != ESP_OK) {
         return err;
     }
 
-    /* 3. Scheduler & Task Watchdog (TWDT global diaktifkan di sini) */
+    /* 3. Scheduler & Task Watchdog (global TWDT is enabled here) */
     err = raf_init();
     if (err != ESP_OK) {
         return err;
     }
 
-    /* 4. Daftarkan tabel modul user ke scheduler */
+    /* 4. Register user module table to scheduler */
     if (s_cfg.modules != NULL && s_cfg.module_count > 0U) {
         err = raf_app_register_modules(s_cfg.modules, s_cfg.module_count);
         if (err != ESP_OK) {
@@ -112,7 +112,7 @@ esp_err_t raf_app_boot(const raf_app_cfg_t *cfg)
         }
     }
 
-    /* 5. Jalankan seluruh task lalu nyalakan komunikasi */
+    /* 5. Start all tasks, then start communications */
     err = raf_start();
     if (err != ESP_OK) {
         return err;

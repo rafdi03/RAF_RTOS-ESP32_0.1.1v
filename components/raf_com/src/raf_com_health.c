@@ -1,16 +1,16 @@
 /*
  * raf_com_health.c
  *
- *  RAF Com - Health Beacon (Fase 3d)
+ *  RAF Com - Health Beacon (Phase 3d)
  *
- *  Task "raf_health" berjalan tiap cfg->health.period_ms dan mempublikasikan
- *  JSON ringkas ke topik dari raf_com_cfg_t. Snapshot diambil dari
- *  status otoritatif (WiFi, MQTT, netmgr), heap, isi buffer, jumlah
- *  command dispatched.
+ *  Task "raf_health" runs every cfg->health.period_ms and publishes
+ *  a compact JSON payload to the topic from raf_com_cfg_t. The snapshot is
+ *  taken from authoritative sources (WiFi, MQTT, netmgr), heap, buffer
+ *  count, and commands dispatched.
  *
- *  Tidak ada blocking di event handler; task ini adalah task biasa.
- *  Jika MQTT belum terhubung, raf_com_publish() akan masuk buffer
- *  (fallback), jadi health tetap "terkirim" lewat buffer.
+ *  No blocking in event handlers; this is a regular task.
+ *  If MQTT is not yet connected, raf_com_publish() falls back to the
+ *  offline buffer, so health snapshots are still queued and delivered later.
  */
 
 #include "raf_com_health.h"
@@ -40,7 +40,7 @@ static TaskHandle_t s_task = NULL;
 static volatile bool s_running = false;
 static raf_com_health_t s_snap;
 
-/* Ambil snapshot dari sumber otoritatif. */
+/* Collect snapshot from authoritative sources. */
 static raf_com_health_t raf_com_health_collect(void)
 {
     raf_com_health_t s;
@@ -87,7 +87,7 @@ static void health_task(void *arg)
     const uint32_t warn_heap_bytes = cfg->health.warn_heap_bytes;
     const int qos = cfg->health.qos;
 
-    ESP_LOGI(TAG, "task health jalan (period=%lu ms, topic=%s)",
+    ESP_LOGI(TAG, "health task running (period=%lu ms, topic=%s)",
              (unsigned long)period_ms, cfg->health.topic);
 
     while (s_running) {
@@ -115,7 +115,7 @@ static void health_task(void *arg)
         }
 
         if (s_snap.free_heap < warn_heap_bytes) {
-            ESP_LOGW(TAG, "heap rendah: %lu (batas %lu)",
+            ESP_LOGW(TAG, "low heap: %lu (threshold %lu)",
                      (unsigned long)s_snap.free_heap,
                      (unsigned long)warn_heap_bytes);
             (void)raf_com_event_publish(RAF_EV_HEALTH_WARN,
@@ -140,12 +140,12 @@ esp_err_t raf_com_health_start(void)
 
     const raf_com_cfg_t *cfg = raf_com_get_config();
     if (cfg != NULL && !cfg->health.enabled) {
-        ESP_LOGI(TAG, "Health beacon dinonaktifkan");
+        ESP_LOGI(TAG, "Health beacon disabled");
         return ESP_OK;
     }
     if (cfg == NULL ||
         cfg->health.topic == NULL || cfg->health.topic[0] == '\0') {
-        ESP_LOGE(TAG, "health start: config belum ada topik");
+        ESP_LOGE(TAG, "health start: config has no topic");
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -154,7 +154,7 @@ esp_err_t raf_com_health_start(void)
     if (xTaskCreate(health_task, "raf_health", HEALTH_TASK_STACK,
                     NULL, 2, &s_task) != pdPASS) {
         s_running = false;
-        ESP_LOGE(TAG, "health start: gagal membuat task");
+        ESP_LOGE(TAG, "health start: failed to create task");
         return ESP_ERR_NO_MEM;
     }
 
@@ -171,13 +171,13 @@ esp_err_t raf_com_health_stop(void)
 
     s_running = false;
 
-    /* Tunggu task keluar (maks ~1 s). */
+    /* Wait for task to exit (max ~1 s). */
     for (int i = 0; i < 10 && s_task != NULL; i++) {
         vTaskDelay(pdMS_TO_TICKS(100));
     }
 
     if (s_task != NULL) {
-        ESP_LOGW(TAG, "task health tidak berhenti dalam 1 s - dihapus paksa");
+        ESP_LOGW(TAG, "health task did not stop within 1 s - force deleted");
         vTaskDelete(s_task);
         s_task = NULL;
     }

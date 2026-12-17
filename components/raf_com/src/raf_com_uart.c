@@ -41,7 +41,7 @@ static void uart_rx_task(void *arg)
     while (s_running) {
         const size_t buffered = raf_hal_uart_available(s_port);
         if (buffered > 400U) {
-            ESP_LOGW(TAG, "RX buffer hampir penuh: %u byte", (unsigned)buffered);
+            ESP_LOGW(TAG, "RX buffer nearly full: %u bytes", (unsigned)buffered);
         }
 
         uint8_t rx_buf[64];
@@ -59,7 +59,7 @@ static void uart_rx_task(void *arg)
             } else if (s_rx_len < sizeof(s_rx_line) - 1) {
                 s_rx_line[s_rx_len++] = ch;
             } else {
-                ESP_LOGW(TAG, "baris RX melebihi %u byte, di-reset",
+                ESP_LOGW(TAG, "RX line exceeded %u bytes, reset",
                          (unsigned)(sizeof(s_rx_line) - 1));
                 s_rx_len = 0;
             }
@@ -88,7 +88,7 @@ esp_err_t raf_com_uart_init(const raf_com_cfg_t *cfg)
     }
 
     if (cfg->uart.baud <= 0) {
-        ESP_LOGE(TAG, "uart.baud harus > 0");
+        ESP_LOGE(TAG, "uart.baud must be > 0");
         return ESP_ERR_INVALID_ARG;
     }
 

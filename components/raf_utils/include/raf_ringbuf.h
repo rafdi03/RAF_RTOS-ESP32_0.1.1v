@@ -5,15 +5,15 @@
  *  Created on: 7 Sept 2026
  *      Author: Rafdi
  *
- *  Satu instance global, tipe RINGBUF_TYPE_NOSPLIT.
+ *  Single global instance, type RINGBUF_TYPE_NOSPLIT.
  *
- *  ATURAN KEPEMILIKAN:
- *   - raf_ringbuf_init() / raf_ringbuf_deinit() TIDAK thread-safe.
- *     Panggil dari satu tempat (idealnya init modul sebelum raf_start()).
- *   - raf_ringbuf_send / send_from_isr / receive aman dari banyak task
- *     (dijamin implementasi FreeRTOS ring buffer).
- *   - Item hasil raf_ringbuf_receive() WAJIB dikembalikan dengan
- *     raf_ringbuf_free(). Lupa free = buffer cepat penuh.
+ *  OWNERSHIP RULES:
+ *   - raf_ringbuf_init() / raf_ringbuf_deinit() are NOT thread-safe.
+ *     Call from a single place (ideally module init before raf_start()).
+ *   - raf_ringbuf_send / send_from_isr / receive are safe from multiple tasks
+ *     (guaranteed by the FreeRTOS ring buffer implementation).
+ *   - Items returned by raf_ringbuf_receive() MUST be returned with
+ *     raf_ringbuf_free(). Forgetting to free will quickly fill the buffer.
  */
 
 #ifndef RAF_UTILS_RAF_RINGBUF_H_
@@ -42,7 +42,7 @@ extern "C" {
  * Types
  * ============================================================ */
 
-/* Generic packet - untuk protokol biner ber-CRC */
+/* Generic packet - for CRC-protected binary protocols */
 typedef struct {
     uint8_t  preamble;
     uint8_t  msg_type;
@@ -86,19 +86,19 @@ void                raf_rb_reset_stats(raf_rb_t *rb);
  * ============================================================ */
 
 /**
- * @brief Buat ring buffer global.
+ * @brief Create the global ring buffer.
  *
- * @param size  Ukuran byte; 0 = RAF_RINGBUF_DEFAULT_SIZE.
+ * @param size  Size in bytes; 0 = RAF_RINGBUF_DEFAULT_SIZE.
  *
- * Idempotent: bila sudah dibuat, ukuran TIDAK diubah dan statistik
- * dipertahankan (return ESP_OK).
+ * Idempotent: if already created, size is NOT changed and statistics
+ * are preserved (returns ESP_OK).
  */
 esp_err_t raf_ringbuf_init(size_t size);
 
-/** @brief Hapus ring buffer dan reset statistik ke nol. */
+/** @brief Delete the ring buffer and reset statistics to zero. */
 void      raf_ringbuf_deinit(void);
 
-/** @brief true bila ring buffer sudah dibuat. */
+/** @brief true if the ring buffer has been created. */
 bool      raf_ringbuf_is_ready(void);
 
 bool      raf_ringbuf_send(const void *data, size_t len, uint32_t wait_ms);
@@ -106,20 +106,20 @@ bool      raf_ringbuf_send_from_isr(const void *data, size_t len,
                                      BaseType_t *px_high_prio_woken);
 
 /**
- * @brief Ambil satu item.
+ * @brief Receive one item.
  *
- * @param item_size  Menerima ukuran item (boleh NULL).
- * @param wait_ms    Waktu tunggu; 0 = tidak menunggu.
- * @return Pointer item, atau NULL. Wajib raf_ringbuf_free() bila non-NULL.
+ * @param item_size  Receives the item size (may be NULL).
+ * @param wait_ms    Wait time in ms; 0 = do not wait.
+ * @return Pointer to item, or NULL. Must call raf_ringbuf_free() if non-NULL.
  */
 void     *raf_ringbuf_receive(size_t *item_size, uint32_t wait_ms);
 
-/** @brief Kembalikan item ke ring buffer (wajib setelah receive). */
+/** @brief Return item to the ring buffer (required after receive). */
 void      raf_ringbuf_free(void *item);
 
 raf_ringbuf_stats_t raf_ringbuf_get_stats(void);
 
-/** @brief Reset counter statistik (bukan isi buffer). */
+/** @brief Reset statistics counters (not the buffer contents). */
 void      raf_ringbuf_reset_stats(void);
 
 void      raf_ringbuf_print_stats(void);

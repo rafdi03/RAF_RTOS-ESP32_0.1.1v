@@ -91,7 +91,7 @@ esp_err_t raf_hal_can_init(const raf_hal_can_cfg_t *cfg)
 
     esp_err_t err = twai_new_node_onchip(&n_cfg, &s_node);
     if (err != ESP_OK) {
-        ESP_LOGW(TAG, "twai_new_node_onchip gagal: %s", esp_err_to_name(err));
+        ESP_LOGW(TAG, "twai_new_node_onchip failed: %s", esp_err_to_name(err));
         vQueueDelete(s_rx_queue);
         s_rx_queue = NULL;
         return err;
@@ -105,7 +105,7 @@ esp_err_t raf_hal_can_init(const raf_hal_can_cfg_t *cfg)
         err = twai_node_enable(s_node);
     }
     if (err != ESP_OK) {
-        ESP_LOGW(TAG, "TWAI enable gagal: %s", esp_err_to_name(err));
+        ESP_LOGW(TAG, "TWAI enable failed: %s", esp_err_to_name(err));
         (void)twai_node_delete(s_node);
         s_node = NULL;
         vQueueDelete(s_rx_queue);

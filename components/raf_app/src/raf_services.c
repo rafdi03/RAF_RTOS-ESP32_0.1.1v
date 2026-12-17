@@ -149,7 +149,7 @@ esp_err_t raf_services_boot(const struct raf_module_s *modules,
                             size_t module_count)
 {
     ESP_LOGI(TAG,
-             "layanan aktif: wired=%d wifi_mqtt=%d logger=%d ble=%d ota=%d",
+             "active services: wired=%d wifi_mqtt=%d logger=%d ble=%d ota=%d",
              s_wired_enabled ? 1 : 0,
              s_wifi_mqtt_enabled ? 1 : 0,
              s_logger_enabled ? 1 : 0,
@@ -159,7 +159,7 @@ esp_err_t raf_services_boot(const struct raf_module_s *modules,
     if (s_ota_enabled) {
         esp_err_t oerr = raf_ota_init(&s_ota_cfg);
         if (oerr != ESP_OK) {
-            ESP_LOGW(TAG, "OTA init gagal (%s); sistem lanjut tanpa OTA",
+            ESP_LOGW(TAG, "OTA init failed (%s); continuing without OTA",
                      esp_err_to_name(oerr));
         }
     }
@@ -170,7 +170,7 @@ esp_err_t raf_services_boot(const struct raf_module_s *modules,
             lerr = raf_logger_start();
         }
         if (lerr != ESP_OK) {
-            ESP_LOGW(TAG, "data logger gagal aktif (%s); sistem lanjut tanpa logger",
+            ESP_LOGW(TAG, "data logger failed to start (%s); continuing without logger",
                      esp_err_to_name(lerr));
         }
     }
@@ -182,7 +182,7 @@ esp_err_t raf_services_boot(const struct raf_module_s *modules,
             berr = raf_ble_start();
         }
         if (berr != ESP_OK) {
-            ESP_LOGW(TAG, "BLE gagal aktif (%s); sistem lanjut tanpa BLE",
+            ESP_LOGW(TAG, "BLE failed to start (%s); continuing without BLE",
                      esp_err_to_name(berr));
         }
     }

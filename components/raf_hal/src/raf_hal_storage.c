@@ -48,7 +48,7 @@ static esp_err_t mount_flash(const raf_hal_storage_cfg_t *cfg)
 
     esp_err_t err = esp_vfs_spiffs_register(&conf);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "SPIFFS register gagal (%s): %s",
+        ESP_LOGE(TAG, "SPIFFS registration failed (%s): %s",
                  s_part_label, esp_err_to_name(err));
         return err;
     }
@@ -56,7 +56,7 @@ static esp_err_t mount_flash(const raf_hal_storage_cfg_t *cfg)
     size_t total = 0;
     size_t used = 0;
     if (esp_spiffs_info(s_part_label, &total, &used) == ESP_OK) {
-        ESP_LOGI(TAG, "Flash SPIFFS mounted di %s (total=%u B, used=%u B)",
+        ESP_LOGI(TAG, "Flash SPIFFS mounted at %s (total=%u B, used=%u B)",
                  FLASH_BASE_PATH, (unsigned)total, (unsigned)used);
     }
 
@@ -89,7 +89,7 @@ static esp_err_t mount_sd_spi(const raf_hal_storage_cfg_t *cfg)
 
     esp_err_t err = spi_bus_initialize(s_sd_host, &bus_cfg, SDSPI_DEFAULT_DMA);
     if (err != ESP_OK) {
-        ESP_LOGW(TAG, "spi_bus_initialize SD gagal: %s", esp_err_to_name(err));
+        ESP_LOGW(TAG, "spi_bus_initialize SD failed: %s", esp_err_to_name(err));
         return err;
     }
     s_spi_bus_init = true;
@@ -107,14 +107,14 @@ static esp_err_t mount_sd_spi(const raf_hal_storage_cfg_t *cfg)
     err = esp_vfs_fat_sdspi_mount(SD_BASE_PATH, &host, &slot_cfg,
                                   &mount_cfg, &s_sd_card);
     if (err != ESP_OK) {
-        ESP_LOGW(TAG, "SD Card mount gagal (%s)", esp_err_to_name(err));
+        ESP_LOGW(TAG, "SD Card mount failed (%s)", esp_err_to_name(err));
         (void)spi_bus_free(s_sd_host);
         s_spi_bus_init = false;
         s_sd_card = NULL;
         return err;
     }
 
-    ESP_LOGI(TAG, "SD Card mounted di %s (MOSI=%d MISO=%d SCLK=%d CS=%d)",
+    ESP_LOGI(TAG, "SD Card mounted at %s (MOSI=%d MISO=%d SCLK=%d CS=%d)",
              SD_BASE_PATH, cfg->sd_mosi_pin, cfg->sd_miso_pin,
              cfg->sd_sclk_pin, cfg->sd_cs_pin);
     s_mounted = true;
@@ -147,7 +147,7 @@ esp_err_t raf_hal_storage_mount(const raf_hal_storage_cfg_t *cfg,
     } else if (cfg->backend == RAF_STORAGE_AUTO) {
         err = mount_sd_spi(cfg);
         if (err != ESP_OK) {
-            ESP_LOGW(TAG, "SD Card tidak terdeteksi, fallback ke Flash SPIFFS");
+            ESP_LOGW(TAG, "SD Card not detected, falling back to Flash SPIFFS");
             err = mount_flash(cfg);
         }
     } else {

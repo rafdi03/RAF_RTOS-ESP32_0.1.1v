@@ -127,7 +127,7 @@ esp_err_t raf_lcd_init(raf_lcd_t *dev)
     }
 
     if (err != ESP_OK) {
-        ESP_LOGW(TAG, "LCD tidak terdeteksi di 0x27/0x3F (SDA=%d, SCL=%d)",
+        ESP_LOGW(TAG, "LCD not detected at 0x27/0x3F (SDA=%d, SCL=%d)",
                  dev->cfg.sda_pin, dev->cfg.scl_pin);
         return err;
     }

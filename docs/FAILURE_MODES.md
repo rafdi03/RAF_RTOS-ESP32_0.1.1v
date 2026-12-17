@@ -1,52 +1,52 @@
 # Failure Modes & Recoverability
 
-Dokumen ini menjelaskan klasifikasi kegagalan, arti kode error, dan perilaku sistem saat terjadi gangguan di lapangan.
+This document explains failure classification, error code semantics, and system behavior during field faults.
 
 ---
 
-## 1. Klasifikasi Error (Failure Semantics)
+## 1. Error Classification (Failure Semantics)
 
-Setiap error di RAF Framework masuk ke salah satu dari 3 kategori:
+Every error in RAF Framework falls into one of 3 categories:
 
-| Kategori | Makna | Dampak ke Sistem | Tindakan yang Diharapkan |
+| Category | Meaning | System Impact | Expected Action |
 |---|---|---|---|
-| **Recoverable** | Gangguan sementara yang bisa pulih otomatis | Operasi tertunda, retry berjalan | Tidak perlu intervensi user; pantau status/log |
-| **Degraded** | Sistem tetap berjalan dengan kapasitas terbatas | Sebagian data/fitur terbuang atau dilewati | Periksa kapasitas buffer, koneksi, atau modul opsional |
-| **Fatal** | Kondisi tidak aman atau resource habis | Boot dibatalkan (`ESP_ERROR_CHECK`) atau WDT reboot | Perbaiki config/hardware/stack lalu reset |
+| **Recoverable** | Temporary disturbance that can recover automatically | Operation deferred, retries run | No user intervention needed; monitor status/logs |
+| **Degraded** | System continues operating with reduced capacity | Some data/features dropped or skipped | Check buffer capacity, connectivity, or optional modules |
+| **Fatal** | Unsafe condition or exhausted resources | Boot aborted (`ESP_ERROR_CHECK`) or WDT reboot | Fix config/hardware/stack and reset |
 
 ---
 
-## 2. Katalog Error & Kontrak API Utama
+## 2. Error Catalog & Core API Contracts
 
 ### `raf_com_publish(topic, data, qos)`
-- `ESP_OK`: berhasil dikirim ke MQTT, atau masuk offline buffer saat MQTT offline.
-- `ESP_ERR_INVALID_ARG`: `topic` atau `data` NULL.
-- `ESP_ERR_INVALID_STATE`: `raf_com` belum `RUNNING`.
-- `ESP_ERR_INVALID_SIZE`: panjang `topic >= 64` atau `data >= 192` byte (ditolak, tidak dipotong diam-diam).
-- `ESP_ERR_NO_MEM`: buffer penuh dan item gagal masuk setelah evict.
+- `ESP_OK`: successfully sent to MQTT, or queued in the offline buffer when MQTT is offline.
+- `ESP_ERR_INVALID_ARG`: `topic` or `data` is NULL.
+- `ESP_ERR_INVALID_STATE`: `raf_com` is not yet `RUNNING`.
+- `ESP_ERR_INVALID_SIZE`: `topic >= 64` or `data >= 192` bytes (rejected, never silently truncated).
+- `ESP_ERR_NO_MEM`: buffer is full and the item failed to enqueue even after eviction.
 
 ### `raf_task_register(config, out_id)`
-- `ESP_OK`: task terdaftar.
-- `ESP_ERR_INVALID_ARG`: `callback == NULL`, nama kosong, `period_ms < 1 tick` (< 10 ms), `deadline_ms > period_ms`, `priority` di luar `1..5`, `stack_size` di luar `0` atau `< 2048`.
-- `ESP_ERR_INVALID_STATE`: dipanggil sebelum `raf_init()` atau setelah `raf_start()`.
-- `ESP_ERR_NO_MEM`: slot penuh (`RAF_CONFIG_MAX_TASKS`) atau gagal alokasi mutex.
+- `ESP_OK`: task registered.
+- `ESP_ERR_INVALID_ARG`: `callback == NULL`, empty name, `period_ms < 1 tick` (< 10 ms), `deadline_ms > period_ms`, `priority` outside `1..5`, `stack_size` outside `0` or `< 2048`.
+- `ESP_ERR_INVALID_STATE`: called before `raf_init()` or after `raf_start()`.
+- `ESP_ERR_NO_MEM`: slots full (`RAF_CONFIG_MAX_TASKS`) or mutex allocation failed.
 
 ### `raf_com_init(cfg)`
-- `ESP_OK`: config valid, state menjadi `INITIALIZED`.
-- `ESP_ERR_INVALID_ARG`: config tidak valid (`device_id`, `wifi.ssid`, `mqtt.uri`, `health.topic` kosong; `keepalive_s <= 0`; `buffer_bytes == 0`). **State tetap `UNINITIALIZED`** sehingga pemanggil bisa memperbaiki config dan memanggil ulang.
-- `ESP_ERR_INVALID_STATE`: sudah pernah di-init.
+- `ESP_OK`: config valid, state transitions to `INITIALIZED`.
+- `ESP_ERR_INVALID_ARG`: invalid config (`device_id`, `wifi.ssid`, `mqtt.uri`, or `health.topic` empty; `keepalive_s <= 0`; `buffer_bytes == 0`). **State remains `UNINITIALIZED`** so the caller can fix the config and retry.
+- `ESP_ERR_INVALID_STATE`: already initialized.
 
 ---
 
-## 3. Matriks Failure Mode & Pemulihan (Troubleshooting)
+## 3. Failure Mode & Recovery Matrix (Troubleshooting)
 
-| Kondisi Gagal | Kategori | Apa yang Terjadi di Sistem | Apa yang Harus Dilakukan User |
+| Failure Condition | Category | What Happens in the System | What the User Should Do |
 |---|---|---|---|
-| **WiFi mati / router dicabut 10 menit** | Recoverable | `raf_com_wifi` publish `RAF_EV_WIFI_DOWN`. `netmgr` masuk `BACKOFF` (2s, 4s, 8s... maks 60s). Publish aplikasi masuk offline buffer. Saat router hidup lagi, `netmgr` reconnect otomatis dan buffer di-flush. | Tidak perlu aksi; pastikan `BUFFER_SIZE_BYTES` dan `BUFFER_TTL_MS` cukup untuk jendela offline yang diinginkan. |
-| **Password WiFi salah** | Recoverable | `WIFI_DOWN reason=15` (`4WAY_HANDSHAKE_TIMEOUT`). Backoff naik hingga 60 s. Device **tidak** reboot-loop. | Perbaiki `APP_WIFI_SSID` / `APP_WIFI_PASSWORD` di `main/app_config.h` dan flash ulang. |
-| **Broker MQTT mati 1 jam** | Degraded | `RAF_EV_MQTT_DISCONNECTED`. Publish masuk offline buffer. Jika kapasitas penuh, item **tertua** dibuang (FIFO) dan `RAF_EV_BUFFER_FULL` dikirim. Item lebih tua dari `BUFFER_TTL_MS` (default 10 menit) dibuang saat flush. | Keputusan desain sadar (bounded RAM). Naikkan `BUFFER_SIZE_BYTES` / `BUFFER_TTL_MS` jika perlu retensi lebih lama, atau periksa broker. |
-| **Payload > 191 byte ke `raf_com_publish`** | Degraded | Saat offline, `raf_com_buffer_push` menolak dengan `ESP_ERR_INVALID_SIZE` dan menaikkan counter `rejected`. | Ringkas payload JSON di bawah 192 byte atau naikkan `RAF_COM_BUF_DATA_MAX`. |
-| **Sensor I2C / LCD tidak terpasang** | Degraded | Modul `imu` dan `lcd` diset `.required = false`. Jika probe I2C gagal saat boot, modul dilewati dengan warning; `relay`, `uart`, `wifi`, `mqtt`, dan `health` tetap berjalan normal. | Periksa kabel SDA/SCL dan pull-up 4.7k ohm ke 3V3, lalu reset board. |
-| **Task user macet / blocking lama** | Fatal | Task gagal me-reset TWDT dalam `timeout_ms` (`15000 ms` / `max_period + 3000 ms`). Dengan `RAF_CONFIG_WDT_TRIGGER_PANIC = 1`, ESP32 panic dan reboot otomatis. | Jangan pernah menonaktifkan `RAF_CONFIG_WDT_TRIGGER_PANIC` di produksi. Pecah operasi panjang atau pindahkan ke state machine non-blocking. |
-| **Stack overflow / heap habis** | Fatal | ESP32 panic (`Stack canary watchpoint` / `LoadProhibited`) dan reboot. Peringatan dini dicatat `RAF_HEALTH` bila `free_heap < APP_HEAP_MIN_WARN_BYTES` (30 KB). | Periksa `stack_high_water` di `raf_print_stats()`, naikkan `stack_size` modul terkait minimal agar sisa >= 30%. |
-| **Power loss saat tulis NVS (v1.1+)** | Recoverable | NVS ESP-IDF bersifat atomik per-entry; jika entry korup/belum selesai, bacaan fallback ke nilai compile-time di `app_config.h`. | Gunakan `raf_config_reset()` bila perlu mengembalikan semua setpoint ke default. |
+| **WiFi down / router unplugged for 10 minutes** | Recoverable | `raf_com_wifi` publishes `RAF_EV_WIFI_DOWN`. `netmgr` enters `BACKOFF` (2s, 4s, 8s... max 60s). Application publishes enter the offline buffer. When the router comes back online, `netmgr` reconnects automatically and flushes the buffer. | No action needed; ensure `BUFFER_SIZE_BYTES` and `BUFFER_TTL_MS` are sufficient for the expected offline window. |
+| **Wrong WiFi password** | Recoverable | `WIFI_DOWN reason=15` (`4WAY_HANDSHAKE_TIMEOUT`). Backoff grows up to 60 s. Device **does not** reboot-loop. | Fix `APP_WIFI_SSID` / `APP_WIFI_PASSWORD` in `main/app_config.h` and re-flash. |
+| **MQTT broker down for 1 hour** | Degraded | `RAF_EV_MQTT_DISCONNECTED`. Publishes enter the offline buffer. If capacity is reached, the **oldest** item is dropped (FIFO) and `RAF_EV_BUFFER_FULL` is emitted. Items older than `BUFFER_TTL_MS` (default 10 minutes) are discarded on flush. | Intentional design choice (bounded RAM). Increase `BUFFER_SIZE_BYTES` / `BUFFER_TTL_MS` if longer retention is needed, or inspect the broker. |
+| **Payload > 191 bytes to `raf_com_publish`** | Degraded | While offline, `raf_com_buffer_push` rejects with `ESP_ERR_INVALID_SIZE` and increments the `rejected` counter. | Keep JSON payloads under 192 bytes or increase `RAF_COM_BUF_DATA_MAX`. |
+| **I2C sensor / LCD disconnected** | Degraded | Modules `imu` and `lcd` are set to `.required = false`. If I2C probing fails at boot, the module is skipped with a warning; `relay`, `uart`, `wifi`, `mqtt`, and `health` keep running normally. | Check SDA/SCL wiring and 4.7k ohm pull-ups to 3V3, then reset the board. |
+| **User task hung / long blocking call** | Fatal | Task fails to reset TWDT within `timeout_ms` (`15000 ms` / `max_period + 3000 ms`). With `RAF_CONFIG_WDT_TRIGGER_PANIC = 1`, ESP32 panics and automatically reboots. | Never disable `RAF_CONFIG_WDT_TRIGGER_PANIC` in production. Break up long operations or move them to a non-blocking state machine. |
+| **Stack overflow / heap exhaustion** | Fatal | ESP32 panics (`Stack canary watchpoint` / `LoadProhibited`) and reboots. Early warning is logged by `RAF_HEALTH` when `free_heap < APP_HEAP_MIN_WARN_BYTES` (30 KB). | Inspect `stack_high_water` in `raf_print_stats()`, and increase the affected module's `stack_size` so remaining stack >= 30%. |
+| **Power loss during NVS write (v1.1+)** | Recoverable | ESP-IDF NVS is atomic per entry; if an entry is corrupted/incomplete, reads fall back to compile-time defaults in `app_config.h`. | Use `raf_config_reset()` if all setpoints need to be restored to defaults. |

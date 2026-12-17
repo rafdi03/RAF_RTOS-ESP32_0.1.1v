@@ -75,7 +75,7 @@ esp_err_t raf_imu_init(raf_imu_t *dev)
 
     esp_err_t err = raf_hal_i2c_dev_init(&icfg, &dev->i2c_dev);
     if (err != ESP_OK) {
-        ESP_LOGW(TAG, "MPU6050 tidak terdeteksi di 0x%02X (SDA=%d, SCL=%d)",
+        ESP_LOGW(TAG, "MPU6050 not detected at 0x%02X (SDA=%d, SCL=%d)",
                  dev->cfg.i2c_addr, dev->cfg.sda_pin, dev->cfg.scl_pin);
         vSemaphoreDelete(mtx);
         dev->lock = NULL;
@@ -87,7 +87,7 @@ esp_err_t raf_imu_init(raf_imu_t *dev)
         err = mpu_write_reg(dev->i2c_dev, MPU_REG_ACCEL_CONFIG, 0x08);
     }
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "konfigurasi MPU6050 gagal: %s", esp_err_to_name(err));
+        ESP_LOGE(TAG, "MPU6050 configuration failed: %s", esp_err_to_name(err));
         (void)raf_hal_i2c_dev_deinit(dev->i2c_dev);
         dev->i2c_dev = NULL;
         vSemaphoreDelete(mtx);
@@ -149,7 +149,7 @@ esp_err_t raf_imu_read(raf_imu_t *dev, raf_imu_sample_t *out)
             xSemaphoreGive(mtx);
         }
         if (ec <= 3 || (ec % 50) == 0) {
-            ESP_LOGW(TAG, "baca IMU gagal (%lu): %s",
+            ESP_LOGW(TAG, "IMU read failed (%lu): %s",
                      (unsigned long)ec, esp_err_to_name(err));
         }
         return err;

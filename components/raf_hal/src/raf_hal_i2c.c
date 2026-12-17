@@ -93,7 +93,7 @@ esp_err_t raf_hal_i2c_dev_init(const raf_hal_i2c_cfg_t *cfg,
         };
         esp_err_t err = i2c_new_master_bus(&bus_cfg, &bus->bus);
         if (err != ESP_OK) {
-            ESP_LOGE(TAG, "i2c_new_master_bus port=%d gagal: %s",
+            ESP_LOGE(TAG, "i2c_new_master_bus port=%d failed: %s",
                      cfg->port, esp_err_to_name(err));
             xSemaphoreGive(s_lock);
             return err;
@@ -104,7 +104,7 @@ esp_err_t raf_hal_i2c_dev_init(const raf_hal_i2c_cfg_t *cfg,
         bus->ref_count = 0;
         created_bus    = true;
     } else if (bus->sda_pin != cfg->sda_pin || bus->scl_pin != cfg->scl_pin) {
-        ESP_LOGE(TAG, "I2C%d sudah aktif di SDA=%d SCL=%d (diminta %d/%d)",
+        ESP_LOGE(TAG, "I2C%d already active on SDA=%d SCL=%d (requested %d/%d)",
                  cfg->port, bus->sda_pin, bus->scl_pin,
                  cfg->sda_pin, cfg->scl_pin);
         xSemaphoreGive(s_lock);

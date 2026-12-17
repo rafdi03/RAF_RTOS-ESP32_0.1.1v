@@ -1,14 +1,14 @@
 /*
  * raf_com_buffer.c
  *
- *  RAF Com - Offline Buffer (Fase 3b)
+ *  RAF Com - Offline Buffer (Phase 3b)
  *
- *  Satu queue FreeRTOS berisi entri ukuran tetap. Ukuran entri tetap
- *  dipilih supaya tidak ada alokasi dinamis per pesan (tidak ada
- *  fragmentasi heap) dan perilaku saat penuh bisa diprediksi.
+ *  One FreeRTOS queue holding fixed-size entries. Fixed entry size was
+ *  chosen so there is no dynamic per-message allocation (no heap
+ *  fragmentation) and behavior when full is predictable.
  *
- *  Semua penghitung dilindungi spinlock singkat (portMUX). Tidak ada
- *  pemanggilan log/event di dalam critical section.
+ *  All counters are protected by a brief spinlock (portMUX). No log or
+ *  event calls are made inside critical sections.
  */
 
 #include "raf_com_buffer.h"
@@ -96,7 +96,7 @@ static void buffer_drain(void)
         const esp_err_t err = sink(e.topic, e.data, (int)strlen(e.data),
                                    e.qos, ctx);
         if (err != ESP_OK) {
-            /* Transport belum siap / offline: pertahankan item. */
+            /* Transport not ready / offline: keep item. */
             return;
         }
 
@@ -111,7 +111,7 @@ static void buffer_task(void *arg)
 {
     (void)arg;
 
-    ESP_LOGI(TAG, "task flush jalan (prio=%d, stack=%d)",
+    ESP_LOGI(TAG, "flush task running (prio=%d, stack=%d)",
              BUF_TASK_PRIO, BUF_TASK_STACK);
 
     while (s_running) {
@@ -123,7 +123,7 @@ static void buffer_task(void *arg)
         buffer_drain();
     }
 
-    ESP_LOGI(TAG, "task flush berhenti");
+    ESP_LOGI(TAG, "flush task stopped");
     s_task = NULL;
     vTaskDelete(NULL);
 }
@@ -142,7 +142,7 @@ esp_err_t raf_com_buffer_init(const raf_com_cfg_t *cfg)
 
     size_t cap = cfg->buffer.buffer_bytes / sizeof(buf_entry_t);
     if (cap == 0) {
-        ESP_LOGE(TAG, "buffer_bytes %u terlalu kecil (entri %u byte)",
+        ESP_LOGE(TAG, "buffer_bytes %u too small (entry %u bytes)",
                  (unsigned)cfg->buffer.buffer_bytes,
                  (unsigned)sizeof(buf_entry_t));
         return ESP_ERR_INVALID_ARG;
@@ -153,7 +153,7 @@ esp_err_t raf_com_buffer_init(const raf_com_cfg_t *cfg)
 
     s_queue = xQueueCreate(cap, sizeof(buf_entry_t));
     if (s_queue == NULL) {
-        ESP_LOGE(TAG, "gagal membuat queue");
+        ESP_LOGE(TAG, "failed to create queue");
         return ESP_ERR_NO_MEM;
     }
 
@@ -161,7 +161,7 @@ esp_err_t raf_com_buffer_init(const raf_com_cfg_t *cfg)
     if (s_kick == NULL) {
         vQueueDelete(s_queue);
         s_queue = NULL;
-        ESP_LOGE(TAG, "gagal membuat semaphore");
+        ESP_LOGE(TAG, "failed to create semaphore");
         return ESP_ERR_NO_MEM;
     }
 
@@ -174,7 +174,7 @@ esp_err_t raf_com_buffer_init(const raf_com_cfg_t *cfg)
     memset(&s_stats, 0, sizeof(s_stats));
     portEXIT_CRITICAL(&s_mux);
 
-    ESP_LOGI(TAG, "init: %u entri x %u byte (config %u byte), ttl %lu ms",
+    ESP_LOGI(TAG, "init: %u entries x %u bytes (config %u bytes), ttl %lu ms",
              (unsigned)s_capacity, (unsigned)sizeof(buf_entry_t),
              (unsigned)cfg->buffer.buffer_bytes, (unsigned long)s_ttl_ms);
     return ESP_OK;
@@ -195,7 +195,7 @@ esp_err_t raf_com_buffer_start(void)
                     BUF_TASK_PRIO, &s_task) != pdPASS) {
         s_running = false;
         s_task    = NULL;
-        ESP_LOGE(TAG, "gagal membuat task");
+        ESP_LOGE(TAG, "failed to create task");
         return ESP_ERR_NO_MEM;
     }
 
@@ -218,7 +218,7 @@ esp_err_t raf_com_buffer_stop(void)
     }
 
     if (s_task != NULL) {
-        ESP_LOGW(TAG, "task tidak berhenti dalam 1 s - dihapus paksa");
+        ESP_LOGW(TAG, "task did not stop within 1 s - force deleted");
         vTaskDelete(s_task);
         s_task = NULL;
     }
@@ -250,7 +250,7 @@ esp_err_t raf_com_buffer_deinit(void)
 }
 
 /* ============================================================
- * API aplikasi
+ * Application API
  * ============================================================ */
 esp_err_t raf_com_buffer_set_sink(raf_com_buffer_sink_t sink, void *ctx)
 {
@@ -278,7 +278,7 @@ esp_err_t raf_com_buffer_push(const char *topic, const char *data, int qos)
     if (topic_len >= RAF_COM_BUF_TOPIC_MAX ||
         data_len >= RAF_COM_BUF_DATA_MAX) {
         stats_inc(&s_stats.rejected);
-        ESP_LOGW(TAG, "tolak: topic %u B, data %u B (maks %d/%d)",
+        ESP_LOGW(TAG, "rejected: topic %u B, data %u B (max %d/%d)",
                  (unsigned)topic_len, (unsigned)data_len,
                  RAF_COM_BUF_TOPIC_MAX - 1, RAF_COM_BUF_DATA_MAX - 1);
         (void)raf_com_event_publish(RAF_EV_BUFFER_FULL, 2);
@@ -295,7 +295,7 @@ esp_err_t raf_com_buffer_push(const char *topic, const char *data, int qos)
     bool overflow = false;
 
     if (xQueueSend(s_queue, &e, 0) != pdTRUE) {
-        /* Penuh: buang yang tertua, lalu coba lagi. */
+        /* Full: drop oldest item, then retry. */
         buf_entry_t old;
         (void)xQueueReceive(s_queue, &old, 0);
         overflow = true;
@@ -311,7 +311,7 @@ esp_err_t raf_com_buffer_push(const char *topic, const char *data, int qos)
 
     if (overflow) {
         stats_inc(&s_stats.dropped_overflow);
-        ESP_LOGW(TAG, "queue penuh - item tertua dibuang");
+        ESP_LOGW(TAG, "queue full - oldest item dropped");
         (void)raf_com_event_publish(RAF_EV_BUFFER_FULL, 1);
     }
 

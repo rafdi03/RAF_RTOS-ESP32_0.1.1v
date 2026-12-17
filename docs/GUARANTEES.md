@@ -1,64 +1,64 @@
-# Jaminan & Kontrak Deterministik (GUARANTEES)
+# Guarantees & Deterministic Contracts (GUARANTEES)
 
-Dokumen ini mendefinisikan **apa yang dijamin** dan **apa yang tidak dijamin** oleh RAF Framework v1.0, beserta angka kontrak untuk metrik scheduler dan komunikasi.
+This document defines **what is guaranteed** and **what is not guaranteed** by RAF Framework v1.0, along with contract numbers for scheduler and communication metrics.
 
 ---
 
-## 1. Budget Eksekusi Task (`raf_core`)
+## 1. Task Execution Budgets (`raf_core`)
 
-FreeRTOS berjalan pada `CONFIG_FREERTOS_HZ = 100` (**1 tick = 10 ms**).
+FreeRTOS runs at `CONFIG_FREERTOS_HZ = 100` (**1 tick = 10 ms**).
 
-| Prioritas | Nilai | Penggunaan | Budget Durasi Callback |
+| Priority | Value | Usage | Callback Duration Budget |
 |---|---|---|---|
-| `RAF_PRIO_REALTIME` | 5 | Dispatcher internal (`raf_evt`) / time-critical | `< 100 us` (wajib singkat) |
-| `RAF_PRIO_HIGH` | 4 | Kontrol aktuator (mis. `relay`), safety | `< 2 ms` |
-| `RAF_PRIO_MID` | 3 | Sensor polling (`imu`, `uart`), `netmgr`, `raf_buf`, `raf_cmd` | `< 5 ms` (jika lebih, bug aplikasi) |
-| `RAF_PRIO_LOW` | 2 | Display (`lcd`), `raf_health`, `monitor` | `< 20 ms` (selalu `< deadline_ms`) |
-| `RAF_PRIO_BACKGROUND` | 1 | Tugas non-kritis / background | `< 50 ms` |
+| `RAF_PRIO_REALTIME` | 5 | Internal dispatcher (`raf_evt`) / time-critical | `< 100 us` (must be brief) |
+| `RAF_PRIO_HIGH` | 4 | Actuator control (e.g., `relay`), safety | `< 2 ms` |
+| `RAF_PRIO_MID` | 3 | Sensor polling (`imu`, `uart`), `netmgr`, `raf_buf`, `raf_cmd` | `< 5 ms` (if exceeded, application bug) |
+| `RAF_PRIO_LOW` | 2 | Display (`lcd`), `raf_health`, `monitor` | `< 20 ms` (always `< deadline_ms`) |
+| `RAF_PRIO_BACKGROUND` | 1 | Non-critical / background work | `< 50 ms` |
 
-### Kapan Harus Curiga pada Metrik `raf_print_stats()`
+### When to Be Suspicious of `raf_print_stats()` Metrics
 
-- **`Overrun > 0`**: durasi callback melebihi `deadline_ms`. Periksa apakah ada I/O blocking atau delay di dalam callback.
-- **`MissPer > 0`**: task telat bangun >= 1 perioda penuh. Biasanya disebabkan oleh task berprioritas lebih tinggi yang menyita CPU atau `period_ms` terlalu mepet (10-20 ms) untuk beban kerja yang berat.
-- **`Jitter` (`max_jitter_us`)**: pada `CONFIG_FREERTOS_HZ = 100`, jitter normal akibat granulasi tick dan preemption WiFi/lwIP adalah `<= 10000 us` (10 ms). Jika > `period_ms / 2`, evaluasi prioritas atau core affinity.
-- **`stack_high_water`**: sisa stack minimum **wajib >= 30%** dari `stack_size` yang dialokasikan.
-
----
-
-## 2. Budget Latency Event Bus (`raf_com_event`)
-
-Desain **B1** (1 queue, 1 task `raf_evt` prio 5, subscriber dipanggil berurutan):
-
-- **Latency publish -> dispatch**: `< 100 us` (diukur di hardware setelah cold boot), selama queue (`RAF_COM_EVENT_QUEUE_DEPTH = 64`) belum penuh.
-- **Budget callback subscriber**: `< 100 us` (`RAF_COM_EVENT_SLOW_CB_US`). Pelanggaran dicatat di `stats.slow_callbacks` dan di-log.
-- **Pengecualian cold-boot**: 1 peringatan `subscriber lambat (~119 us)` dapat muncul sekali saat window DHCP akibat preemption task sistem/lwIP. Ini bukan pelanggaran B1.
+- **`Overrun > 0`**: callback duration exceeded `deadline_ms`. Check for blocking I/O or delays inside the callback.
+- **`MissPer > 0`**: task woke up >= 1 full period late. Usually caused by a higher-priority task hogging CPU or `period_ms` being too tight (10-20 ms) for a heavy workload.
+- **`Jitter` (`max_jitter_us`)**: at `CONFIG_FREERTOS_HZ = 100`, normal jitter from tick granularity and WiFi/lwIP preemption is `<= 10000 us` (10 ms). If > `period_ms / 2`, re-evaluate priority or core affinity.
+- **`stack_high_water`**: minimum remaining stack **must be >= 30%** of the allocated `stack_size`.
 
 ---
 
-## 3. Budget Boot Time
+## 2. Event Bus Latency Budget (`raf_com_event`)
 
-| Skenario | Target ke State `RUNNING` |
+**B1** design (1 queue, 1 `raf_evt` task at prio 5, subscribers called sequentially):
+
+- **Publish -> dispatch latency**: `< 100 us` (measured on hardware after cold boot), as long as the queue (`RAF_COM_EVENT_QUEUE_DEPTH = 64`) is not full.
+- **Subscriber callback budget**: `< 100 us` (`RAF_COM_EVENT_SLOW_CB_US`). Violations are recorded in `stats.slow_callbacks` and logged.
+- **Cold-boot exception**: 1 `slow subscriber (~119 us)` warning may appear once during the DHCP window due to system/lwIP task preemption. This is not a B1 violation.
+
+---
+
+## 3. Boot Time Budgets
+
+| Scenario | Target to `RUNNING` State |
 |---|---|
-| Tanpa WiFi (`APP_ENABLE_WIFI 0`) | `< 2 detik` |
-| WiFi normal (STA 2.4 GHz) | `< 10 detik` (`NET_UP` ~5-6 s, `MQTT_CONNECTED` ~9-10 s) |
+| Without WiFi (`APP_ENABLE_WIFI 0`) | `< 2 seconds` |
+| Normal WiFi (STA 2.4 GHz) | `< 10 seconds` (`NET_UP` ~5-6 s, `MQTT_CONNECTED` ~9-10 s) |
 
 ---
 
-## 4. Worst-Case Guarantees (Batas Terburuk)
+## 4. Worst-Case Guarantees
 
-| Subsistem | Jaminan Worst-Case |
+| Subsystem | Worst-Case Guarantee |
 |---|---|
-| `raf_com_publish()` | **Tidak pernah blocking.** Jika MQTT offline, masuk offline buffer. Jika buffer penuh, item tertua dibuang (FIFO) dan `RAF_EV_BUFFER_FULL` dikirim. |
-| `raf_com_event_publish()` | **Tidak pernah blocking** (timeout 0). Jika queue penuh (64 item), event dibuang dan `queue_dropped` bertambah. |
-| `raf_com_cmd` | **Tidak pernah memblokir task MQTT.** Jika `cmd_queue_depth` (default 8) penuh, perintah baru dibuang dan `dropped_full` bertambah. |
-| `raf_com_netmgr` | **Reconnect tanpa henti.** Exponential backoff `retry_delay_ms` x2 hingga maksimum `60000 ms` (60 s). Tidak pernah reboot-loop karena salah password atau router mati. |
-| Watchdog (`TWDT`) | Timeout minimum `12000 ms`, otomatis diperpanjang menjadi `max_period + 3000 ms`. Task yang macet > timeout memicu panic + reboot (`RAF_CONFIG_WDT_TRIGGER_PANIC = 1`). |
+| `raf_com_publish()` | **Never blocks.** If MQTT is offline, enters the offline buffer. If the buffer is full, the oldest item is dropped (FIFO) and `RAF_EV_BUFFER_FULL` is emitted. |
+| `raf_com_event_publish()` | **Never blocks** (timeout 0). If the queue is full (64 items), the event is dropped and `queue_dropped` is incremented. |
+| `raf_com_cmd` | **Never blocks the MQTT task.** If `cmd_queue_depth` (default 8) is full, new commands are dropped and `dropped_full` is incremented. |
+| `raf_com_netmgr` | **Continuous reconnect.** Exponential backoff `retry_delay_ms` x2 up to a maximum of `60000 ms` (60 s). Never enters a reboot loop due to a wrong password or offline router. |
+| Watchdog (`TWDT`) | Minimum timeout `12000 ms`, automatically expanded to `max_period + 3000 ms`. A task stuck > timeout triggers panic + reboot (`RAF_CONFIG_WDT_TRIGGER_PANIC = 1`). |
 
 ---
 
-## 5. Apa yang TIDAK Dijamin oleh Framework
+## 5. What the Framework Does NOT Guarantee
 
-1. **Persistence lintas reboot**: offline buffer berada di RAM, bukan flash/NVS. Data di buffer hilang jika device reboot atau kehilangan daya.
-2. **Delivery guarantee untuk QoS 0 / command saat sibuk**: perintah MQTT yang datang saat `cmd_queue` penuh akan dibuang.
-3. **Hard real-time sub-millisecond**: dengan tick FreeRTOS 10 ms dan stack WiFi/lwIP aktif, framework ini adalah *soft real-time* untuk aplikasi IoT/industri, bukan pengganti interrupt/DMA sub-ms.
-4. **Isolasi crash antar task**: jika sebuah modul melakukan *null pointer dereference* atau *stack overflow*, seluruh ESP32 akan panic/reboot.
+1. **Persistence across reboots**: the offline buffer lives in RAM, not flash/NVS. Buffered data is lost if the device reboots or loses power.
+2. **Delivery guarantee for QoS 0 / commands under load**: MQTT commands arriving while `cmd_queue` is full are dropped.
+3. **Sub-millisecond hard real-time**: with a 10 ms FreeRTOS tick and an active WiFi/lwIP stack, this framework is *soft real-time* for IoT/industrial applications, not a replacement for sub-ms interrupts/DMA.
+4. **Cross-task crash isolation**: if a module triggers a *null pointer dereference* or *stack overflow*, the entire ESP32 will panic/reboot.

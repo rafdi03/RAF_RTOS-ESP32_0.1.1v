@@ -1,18 +1,18 @@
 /*
  * raf_services.h
  *
- *  RAF App - Opt-In Service Facade (Tinggal Uncomment atau Hapus)
+ *  RAF App - Opt-In Service Facade (Simply Uncomment or Remove)
  *  Created on: 16 Dec 2026
  *      Author: Rafdi
  *
- *  Memungkinkan user memilih layanan secara modular dari main/user_app.c:
+ *  Allows the user to modularly select services from main/user_app.c:
  *    - raf_service_wired_enable(...)     -> UART / CAN Bus (C01/C02)
  *    - raf_service_wifi_mqtt_enable(...) -> WiFi STA + MQTT + Health
  *    - raf_service_logger_enable(...)    -> Data Logger (Flash / SD Card)
  *    - raf_service_ble_enable(...)       -> Bluetooth BLE (NimBLE NUS)
  *    - raf_service_ota_enable(...)       -> OTA Firmware Update + Rollback
- *  Layanan yang di-comment atau dihapus tidak memakan task/RAM dan tidak
- *  menyebabkan error kompilasi maupun kegagalan boot.
+ *  Services that are commented out or removed consume no tasks/RAM and do not
+ *  cause compilation errors or boot failures.
  */
 
 #ifndef RAF_SERVICES_H_

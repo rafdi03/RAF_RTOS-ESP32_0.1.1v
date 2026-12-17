@@ -57,7 +57,7 @@ esp_err_t raf_relay_init(raf_relay_t *dev)
     esp_err_t err = raf_hal_gpio_config(dev->cfg.pin, RAF_HAL_GPIO_OUTPUT,
                                         false, true);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "gpio_config gagal: %s", esp_err_to_name(err));
+        ESP_LOGE(TAG, "gpio_config failed: %s", esp_err_to_name(err));
         vSemaphoreDelete(mtx);
         return err;
     }

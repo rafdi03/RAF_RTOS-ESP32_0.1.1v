@@ -5,9 +5,9 @@
  *  Created on: 30 Sept 2026
  *      Author: Rafdi
  *
- *  API untuk mendaftarkan kumpulan modul aplikasi ke scheduler
- *  dalam satu panggilan. Generic - tidak tahu apa itu sensor,
- *  DHT22, LCD, dll.
+ *  API to register a collection of application modules into the scheduler
+ *  in a single call. Generic - does not know what sensors,
+ *  DHT22, LCD, etc. are.
  */
 
 #ifndef RAF_APP_RAF_APP_H_
@@ -27,23 +27,23 @@ extern "C" {
  * ============================================================ */
 
 /**
- * @brief Deskripsi satu modul aplikasi.
+ * @brief Descriptor for a single application module.
  *
- * Modul adalah kumpulan dari:
- *   - init function (opsional)
- *   - task configuration (opsional)
+ * A module is a collection of:
+ *   - init function (optional)
+ *   - task configuration (optional)
  *
- * Jika `required = true` dan init gagal, seluruh proses register
- * dibatalkan. Jika `required = false`, modul dilewati dengan warning
- * (task-nya juga tidak didaftarkan).
+ * If `required = true` and init fails, the entire registration process
+ * is aborted. If `required = false`, the module is skipped with a warning
+ * (its task is also not registered).
  *
- * Urutan elemen di array = urutan init = urutan task ID.
+ * Element order in the array = init order = task ID order.
  */
 typedef struct raf_module_s {
-	const char *name;		 /* Nama modul (untuk logging)       */
-	esp_err_t (*init)(void); /* Opsional - dipanggil sekali      */
-	raf_task_config_t task;	 /* callback NULL = tidak ada task   */
-	bool required;			 /* true = fatal jika init gagal     */
+	const char *name;		 /* Module name (for logging)        */
+	esp_err_t (*init)(void); /* Optional - called once           */
+	raf_task_config_t task;	 /* NULL callback = no task          */
+	bool required;			 /* true = fatal if init fails       */
 } raf_module_t;
 
 /* ============================================================
@@ -51,34 +51,34 @@ typedef struct raf_module_s {
  * ============================================================ */
 
 /**
- * @brief Register kumpulan modul ke scheduler (tanpa output ID).
+ * @brief Register a collection of modules into the scheduler (without ID output).
  *
- * STABILITY: STABLE (v1.x). Perubahan breaking hanya di v2.0.
+ * STABILITY: STABLE (v1.x). Breaking changes only in v2.0.
  *
- * Untuk setiap modul:
- *   1. Jika `init != NULL`, panggil init()
- *   2. Jika `task.callback != NULL`, daftarkan task
+ * For each module:
+ *   1. If `init != NULL`, call init()
+ *   2. If `task.callback != NULL`, register the task
  *
- * @param modules  Array modul (tidak boleh NULL)
- * @param count    Jumlah elemen
+ * @param modules  Module array (must not be NULL)
+ * @param count    Number of elements
  *
- * @return ESP_OK jika semua modul required berhasil
+ * @return ESP_OK if all required modules succeed
  */
 esp_err_t raf_app_register_modules(const raf_module_t *modules, size_t count);
 
 /**
- * @brief Sama seperti di atas, tapi mengembalikan task ID per modul.
+ * @brief Same as above, but returns the task ID per module.
  *
- * @param modules       Array modul
- * @param count         Jumlah elemen
- * @param ids_out       Opsional; array penerima task ID (boleh NULL)
- * @param ids_capacity  Kapasitas `ids_out`
- * @param registered_out Opsional; jumlah modul yang berhasil diproses
+ * @param modules        Module array
+ * @param count          Number of elements
+ * @param ids_out        Optional; array to receive task IDs (may be NULL)
+ * @param ids_capacity   Capacity of `ids_out`
+ * @param registered_out Optional; number of modules successfully processed
  *
- * Modul yang tidak punya task (callback NULL) atau yang dilewati karena
- * init gagal akan diisi `RAF_TASK_INVALID_ID`.
+ * Modules without a task (NULL callback) or skipped because init failed
+ * will be filled with `RAF_TASK_INVALID_ID`.
  *
- * @return ESP_OK bila semua modul required berhasil
+ * @return ESP_OK if all required modules succeed
  */
 esp_err_t raf_app_register_modules_ex(const raf_module_t *modules, size_t count,
 									  raf_task_id_t *ids_out,

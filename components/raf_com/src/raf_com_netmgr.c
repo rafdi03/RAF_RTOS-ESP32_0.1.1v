@@ -1,19 +1,18 @@
 /*
  * raf_com_netmgr.c
  *
- *  RAF Com - Network Manager (Fase 2c)
+ *  RAF Com - Network Manager (Phase 2c)
  *
- *  Ini satu-satunya tempat di project yang boleh memanggil
- *  esp_wifi_connect() dan menghitung retry/backoff.
+ *  This is the only place in the project allowed to call esp_wifi_connect()
+ *  and compute retry/backoff timing.
  *
- *  Subscriber event bus hanya melakukan xEventGroupSetBits() - di bawah
- *  100 us, tanpa log, tanpa I/O (B1). Semua keputusan diambil di task
- *  netmgr sendiri.
+ *  Event bus subscribers only call xEventGroupSetBits() - under 100 us,
+ *  no logging, no I/O (B1). All decisions are made inside the netmgr task.
  *
- *  Catatan stop:
- *    Task keluar lewat flag s_stop (bukan vTaskDelete dari luar) supaya
- *    tidak ada mutex/queue yang ditinggal dalam keadaan terkunci. Kalau
- *    tetap tidak berhenti dalam 1 detik, baru dihapus paksa dan dicatat.
+ *  Stop note:
+ *    The task exits via the s_stop flag (not an external vTaskDelete) so no
+ *    mutex or queue is left locked. Only if it still does not stop within
+ *    1 second is it force-deleted and logged.
  */
 
 #include "raf_com_netmgr.h"
@@ -31,8 +30,8 @@
 
 static const char *TAG = "RAF_NETMGR";
 
-/* Prioritas 3 = RAF_PRIO_MID: di atas task polling aplikasi, di bawah
- * stack WiFi IDF. Jangan naikkan tanpa mengukur (R6). */
+/* Priority 3 = RAF_PRIO_MID: above application polling tasks, below
+ * the IDF WiFi stack. Do not raise without measuring (R6). */
 #define NETMGR_TASK_STACK   3072
 #define NETMGR_TASK_PRIO    3
 #define NETMGR_POLL_MS      200
@@ -49,7 +48,7 @@ static EventGroupHandle_t s_eg   = NULL;
 static TaskHandle_t       s_task = NULL;
 static volatile bool      s_stop = false;
 
-/* Ditulis di subscriber, dibaca di task. Cukup untuk nilai 32-bit. */
+/* Written in subscriber, read in task. Atomic enough for a 32-bit value. */
 static volatile uint32_t  s_last_reason = 0;
 
 static uint32_t s_backoff_base_ms = DEFAULT_BACKOFF_MS;
@@ -65,7 +64,7 @@ static inline uint32_t now_ms(void)
 }
 
 /* ============================================================
- * Subscriber event bus - WAJIB < 100 us (B1)
+ * Event bus subscribers - MUST be < 100 us (B1)
  * ============================================================ */
 static void on_wifi_started(const raf_com_event_msg_t *ev, void *ctx)
 {
@@ -100,7 +99,7 @@ static void state_set(raf_com_net_state_t st)
     portEXIT_CRITICAL(&s_mux);
 }
 
-/* WAJIB dipanggil dengan s_mux dipegang. */
+/* MUST be called with s_mux held. */
 static uint32_t backoff_next_locked(void)
 {
     uint32_t b = s_status.backoff_ms;
@@ -119,7 +118,7 @@ static uint32_t backoff_next_locked(void)
     return b;
 }
 
-/* Satu-satunya tempat esp_wifi_connect() dipanggil. */
+/* The ONLY place where esp_wifi_connect() is called. */
 static void net_connect(const char *why)
 {
     const esp_err_t err = esp_wifi_connect();
@@ -140,7 +139,7 @@ static void net_connect(const char *why)
         if (s_retry_max > 0 && attempt > s_retry_max && !s_retry_warned) {
             s_retry_warned = true;
             ESP_LOGW(TAG,
-                     "retry_max=%lu terlampaui - TETAP mencoba tiap maks %d ms",
+                     "retry_max=%lu exceeded - KEEPING retries up to max %d ms",
                      (unsigned long)s_retry_max, BACKOFF_MAX_MS);
         }
         return;
@@ -155,7 +154,7 @@ static void net_connect(const char *why)
 
     state_set(RAF_NET_BACKOFF);
 
-    ESP_LOGW(TAG, "esp_wifi_connect gagal (%s), backoff %lu ms",
+    ESP_LOGW(TAG, "esp_wifi_connect failed (%s), backoff %lu ms",
              esp_err_to_name(err), (unsigned long)backoff);
 }
 
@@ -166,7 +165,7 @@ static void netmgr_task(void *arg)
 {
     (void)arg;
 
-    ESP_LOGI(TAG, "task jalan (prio=%d, stack=%d)",
+    ESP_LOGI(TAG, "task running (prio=%d, stack=%d)",
              NETMGR_TASK_PRIO, NETMGR_TASK_STACK);
 
     while (!s_stop) {
@@ -179,16 +178,16 @@ static void netmgr_task(void *arg)
         }
 
         if ((bits & BIT_WIFI_STARTED) != 0) {
-            ESP_LOGI(TAG, "driver STA siap - connect awal");
-            net_connect("awal");
+            ESP_LOGI(TAG, "STA driver ready - initial connect");
+            net_connect("initial");
         }
 
         if ((bits & BIT_WIFI_UP) != 0) {
             portENTER_CRITICAL(&s_mux);
             s_status.retry_count = 0;
             s_status.backoff_ms  = 0;
-            /* last_reason sengaja TIDAK dihapus: berguna untuk diagnosa
-             * "kenapa tadi putus" setelah perangkat pulih. */
+            /* last_reason is intentionally NOT cleared: useful to diagnose
+             * why the link dropped earlier after the device recovers. */
             portEXIT_CRITICAL(&s_mux);
 
             state_set(RAF_NET_ONLINE);
@@ -210,12 +209,12 @@ static void netmgr_task(void *arg)
 
             state_set(RAF_NET_BACKOFF);
 
-            ESP_LOGW(TAG, "NET_DOWN reason=%lu, coba lagi dalam %lu ms",
+            ESP_LOGW(TAG, "NET_DOWN reason=%lu, retrying in %lu ms",
                      (unsigned long)reason, (unsigned long)backoff);
             (void)raf_com_event_publish(RAF_EV_NET_DOWN, reason);
         }
 
-        /* Timeout / jadwal retry berdasarkan state saat ini. */
+        /* Timeout / retry schedule based on current state. */
         raf_com_net_state_t st;
         uint32_t            since;
         uint32_t            backoff_ms;
@@ -245,7 +244,7 @@ static void netmgr_task(void *arg)
         }
     }
 
-    ESP_LOGI(TAG, "task berhenti");
+    ESP_LOGI(TAG, "task stopped");
     s_task = NULL;
     vTaskDelete(NULL);
 }
@@ -259,7 +258,7 @@ esp_err_t raf_com_netmgr_init(const raf_com_cfg_t *cfg)
         return ESP_ERR_INVALID_ARG;
     }
     if (!cfg->wifi.enabled) {
-        ESP_LOGI(TAG, "dinonaktifkan (wifi.enabled=false)");
+        ESP_LOGI(TAG, "disabled (wifi.enabled=false)");
         return ESP_OK;
     }
     if (s_eg != NULL) {
@@ -268,7 +267,7 @@ esp_err_t raf_com_netmgr_init(const raf_com_cfg_t *cfg)
 
     s_eg = xEventGroupCreate();
     if (s_eg == NULL) {
-        ESP_LOGE(TAG, "gagal membuat event group");
+        ESP_LOGE(TAG, "failed to create event group");
         return ESP_ERR_NO_MEM;
     }
 
@@ -297,7 +296,7 @@ esp_err_t raf_com_netmgr_init(const raf_com_cfg_t *cfg)
         raf_com_event_subscribe(RAF_EV_WIFI_DOWN, on_wifi_down, NULL),
         TAG, "subscribe WIFI_DOWN");
 
-    ESP_LOGI(TAG, "init: backoff awal %lu ms, maks %d ms, retry_max %lu",
+    ESP_LOGI(TAG, "init: initial backoff %lu ms, max %d ms, retry_max %lu",
              (unsigned long)s_backoff_base_ms, BACKOFF_MAX_MS,
              (unsigned long)s_retry_max);
     return ESP_OK;
@@ -306,7 +305,7 @@ esp_err_t raf_com_netmgr_init(const raf_com_cfg_t *cfg)
 esp_err_t raf_com_netmgr_start(void)
 {
     if (s_eg == NULL) {
-        return ESP_OK;          /* WiFi dimatikan di config */
+        return ESP_OK;          /* WiFi disabled in config */
     }
     if (s_task != NULL) {
         return ESP_ERR_INVALID_STATE;
@@ -327,11 +326,11 @@ esp_err_t raf_com_netmgr_start(void)
     if (xTaskCreate(netmgr_task, "raf_netmgr", NETMGR_TASK_STACK, NULL,
                     NETMGR_TASK_PRIO, &s_task) != pdPASS) {
         s_task = NULL;
-        ESP_LOGE(TAG, "gagal membuat task");
+        ESP_LOGE(TAG, "failed to create task");
         return ESP_ERR_NO_MEM;
     }
 
-    ESP_LOGI(TAG, "start: netmgr pemilik tunggal state koneksi");
+    ESP_LOGI(TAG, "start: netmgr sole owner of connection state");
     return ESP_OK;
 }
 
@@ -348,7 +347,7 @@ esp_err_t raf_com_netmgr_stop(void)
     }
 
     if (s_task != NULL) {
-        ESP_LOGW(TAG, "task tidak berhenti dalam 1 s - dihapus paksa");
+        ESP_LOGW(TAG, "task did not stop within 1 s - force deleted");
         vTaskDelete(s_task);
         s_task = NULL;
     }

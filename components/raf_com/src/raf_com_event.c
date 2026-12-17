@@ -1,17 +1,17 @@
 /*
  * raf_com_event.c
  *
- *  RAF Com - Event Bus (Fase 2a), desain B1:
- *  satu queue + satu task dispatcher, subscriber berurutan.
+ *  RAF Com - Event Bus (Phase 2a), design B1:
+ *  one queue + one dispatcher task, sequential subscribers.
  *
- *  Yang dijaga di sini:
- *   - R1/R3 : publish tidak pernah memblokir pengirim
- *   - R10   : critical section hanya untuk salin 20-24 byte / counter
- *   - B1    : durasi callback diukur, pelanggaran dihitung + di-log
+ *  Invariants enforced here:
+ *   - R1/R3 : publish never blocks the sender
+ *   - R10   : critical section only copies 20-24 bytes or counters
+ *   - B1    : callback duration is measured; violations are counted and logged
  *
- *  Yang TIDAK dilakukan di sini:
- *   - memanggil subscriber dari konteks ISR (selalu lewat task)
- *   - memegang lock saat memanggil callback (cegah deadlock)
+ *  What is NOT done here:
+ *   - invoking subscribers from ISR context (always via task)
+ *   - holding a lock while invoking callbacks (prevents deadlocks)
  */
 
 #include "raf_com_event.h"
@@ -23,11 +23,11 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 
-#include "raf_scheduler.h"   /* RAF_PRIO_REALTIME (di atas netmgr/buffer/cmd, B1 akurat) */
+#include "raf_scheduler.h"   /* RAF_PRIO_REALTIME (above netmgr/buffer/cmd, accurate B1) */
 
 static const char *TAG = "RAF_EVT";
 
-/* Dipakai sebagai sentinel stop; tidak pernah sampai ke subscriber. */
+/* Used as stop sentinel; never reaches any subscriber. */
 #define RAF_EVT_STOP_SENTINEL ((raf_com_event_t)RAF_EV_MAX)
 
 typedef struct {
@@ -41,11 +41,11 @@ static QueueHandle_t      s_queue = NULL;
 static TaskHandle_t       s_task  = NULL;
 static volatile bool      s_running = false;
 
-/* Melindungi ring buffer diagnosa + counter statistik. */
+/* Protects diagnostic ring buffer and statistics counters. */
 static portMUX_TYPE       s_mux = portMUX_INITIALIZER_UNLOCKED;
 
 static raf_com_event_msg_t s_recent[RAF_COM_EVENT_RECENT_MAX];
-static size_t              s_recent_head  = 0;   /* index tulis berikutnya */
+static size_t              s_recent_head  = 0;   /* next write index */
 static size_t              s_recent_count = 0;
 static uint32_t            s_seq          = 0;
 
@@ -53,7 +53,7 @@ static raf_com_event_stats_t s_stats;
 static event_sub_t           s_subs[RAF_COM_EVENT_MAX_SUBSCRIBERS];
 
 /* ============================================================
- * Helper - WAJIB dipanggil saat critical section dipegang
+ * Helpers - MUST be called with critical section held
  * ============================================================ */
 static void recent_store_locked(const raf_com_event_msg_t *msg)
 {
@@ -92,9 +92,9 @@ static void event_task(void *arg)
             break;
         }
 
-        /* Ukur per callback, bukan seluruh loop: event tanpa subscriber
-         * tidak boleh dilaporkan "lambat" hanya karena overhead scheduler
-         * (terlihat di QEMU: 196 us untuk event tanpa subscriber). */
+        /* Measure per callback, not the whole loop: events with no subscribers
+         * must not be reported "slow" just from scheduler overhead
+         * (observed in QEMU: 196 us for an event with no subscribers). */
         uint32_t ran      = 0;
         uint32_t worst_us = 0;
         int      worst_i  = -1;
@@ -125,11 +125,11 @@ static void event_task(void *arg)
         }
         portEXIT_CRITICAL(&s_mux);
 
-        /* Rate-limited: 5 pertama, lalu tiap 100. Jangan banjiri UART. */
+        /* Rate-limited: first 5, then every 100. Do not flood UART. */
         if (slow_n != 0 && (slow_n <= 5 || (slow_n % 100) == 0)) {
             ESP_LOGW(TAG,
-                     "subscriber lambat: %lu us (batas %d us), event=%s, "
-                     "slot=%d, total=%lu - callback WAJIB < batas (B1)",
+                     "slow subscriber: %lu us (limit %d us), event=%s, "
+                     "slot=%d, total=%lu - callback MUST be < limit (B1)",
                      (unsigned long)worst_us,
                      (int)RAF_COM_EVENT_SLOW_CB_US,
                      raf_com_event_name(msg.type),
@@ -143,7 +143,7 @@ static void event_task(void *arg)
     s_running = false;
     portEXIT_CRITICAL(&s_mux);
 
-    ESP_LOGI(TAG, "task dispatcher berhenti");
+    ESP_LOGI(TAG, "dispatcher task stopped");
     vTaskDelete(NULL);
 }
 
@@ -153,14 +153,14 @@ static void event_task(void *arg)
 esp_err_t raf_com_event_init(void)
 {
     if (s_queue != NULL) {
-        ESP_LOGE(TAG, "init: sudah diinisialisasi");
+        ESP_LOGE(TAG, "init: already initialized");
         return ESP_ERR_INVALID_STATE;
     }
 
     s_queue = xQueueCreate(RAF_COM_EVENT_QUEUE_DEPTH,
                            sizeof(raf_com_event_msg_t));
     if (s_queue == NULL) {
-        ESP_LOGE(TAG, "init: gagal membuat queue (%d x %u byte)",
+        ESP_LOGE(TAG, "init: failed to create queue (%d x %u bytes)",
                  (int)RAF_COM_EVENT_QUEUE_DEPTH,
                  (unsigned)sizeof(raf_com_event_msg_t));
         return ESP_ERR_NO_MEM;
@@ -175,7 +175,7 @@ esp_err_t raf_com_event_init(void)
     s_seq          = 0;
     s_stats.queue_depth = RAF_COM_EVENT_QUEUE_DEPTH;
 
-    ESP_LOGI(TAG, "init: queue=%d, recent=%d, max_subscriber=%d",
+    ESP_LOGI(TAG, "init: queue=%d, recent=%d, max_subscribers=%d",
              (int)RAF_COM_EVENT_QUEUE_DEPTH,
              (int)RAF_COM_EVENT_RECENT_MAX,
              (int)RAF_COM_EVENT_MAX_SUBSCRIBERS);
@@ -198,12 +198,12 @@ esp_err_t raf_com_event_start(void)
                     RAF_PRIO_REALTIME, &s_task) != pdPASS) {
         s_running = false;
         s_task    = NULL;
-        ESP_LOGE(TAG, "start: gagal membuat task (stack %d)",
+        ESP_LOGE(TAG, "start: failed to create task (stack %d)",
                  (int)RAF_COM_EVENT_TASK_STACK);
         return ESP_ERR_NO_MEM;
     }
 
-    ESP_LOGI(TAG, "start: dispatcher aktif (prio=%d, stack=%d)",
+    ESP_LOGI(TAG, "start: dispatcher active (prio=%d, stack=%d)",
              (int)RAF_PRIO_REALTIME, (int)RAF_COM_EVENT_TASK_STACK);
     return ESP_OK;
 }
@@ -224,27 +224,27 @@ esp_err_t raf_com_event_stop(void)
         return ESP_OK;
     }
 
-    /* Tolak publish baru, lalu bangunkan task dengan sentinel. */
+    /* Reject new publishes, then wake task with sentinel. */
     s_running = false;
 
     raf_com_event_msg_t stop = { .type = RAF_EVT_STOP_SENTINEL };
     if (xQueueSend(s_queue, &stop, pdMS_TO_TICKS(50)) != pdTRUE) {
-        ESP_LOGW(TAG, "stop: sentinel gagal dikirim (queue penuh)");
+        ESP_LOGW(TAG, "stop: failed to send sentinel (queue full)");
     }
 
-    for (int i = 0; i < 100; i++) {          /* maks 1 detik */
+    for (int i = 0; i < 100; i++) {          /* max 1 second */
         portENTER_CRITICAL(&s_mux);
         const bool gone = (s_task == NULL);
         portEXIT_CRITICAL(&s_mux);
 
         if (gone) {
-            ESP_LOGI(TAG, "stop: dispatcher berhenti");
+            ESP_LOGI(TAG, "stop: dispatcher stopped");
             return ESP_OK;
         }
         vTaskDelay(pdMS_TO_TICKS(10));
     }
 
-    ESP_LOGE(TAG, "stop: task tidak berhenti dalam 1 s - dipaksa");
+    ESP_LOGE(TAG, "stop: task did not stop within 1 s - force deleted");
     vTaskDelete(task);
 
     portENTER_CRITICAL(&s_mux);
@@ -262,7 +262,7 @@ esp_err_t raf_com_event_deinit(void)
     portEXIT_CRITICAL(&s_mux);
 
     if (task != NULL) {
-        ESP_LOGE(TAG, "deinit: task masih berjalan, panggil stop dulu");
+        ESP_LOGE(TAG, "deinit: task still running, call stop first");
         return ESP_ERR_INVALID_STATE;
     }
     if (s_queue != NULL) {
@@ -363,7 +363,7 @@ esp_err_t raf_com_event_subscribe(raf_com_event_t type,
         return ESP_ERR_INVALID_ARG;
     }
     if (s_running) {
-        ESP_LOGE(TAG, "subscribe setelah start - tidak diizinkan");
+        ESP_LOGE(TAG, "subscribe after start is not allowed");
         return ESP_ERR_INVALID_STATE;
     }
 
@@ -385,13 +385,13 @@ esp_err_t raf_com_event_subscribe(raf_com_event_t type,
         return ESP_OK;
     }
 
-    ESP_LOGE(TAG, "subscribe: tabel penuh (%d slot)",
+    ESP_LOGE(TAG, "subscribe: table full (%d slots)",
              (int)RAF_COM_EVENT_MAX_SUBSCRIBERS);
     return ESP_ERR_NO_MEM;
 }
 
 /* ============================================================
- * Diagnosa
+ * Diagnostics
  * ============================================================ */
 size_t raf_com_event_recent(raf_com_event_msg_t *out, size_t max)
 {
@@ -419,7 +419,7 @@ void raf_com_event_dump_recent(void)
     raf_com_event_msg_t buf[16];
     const size_t n = raf_com_event_recent(buf, 16);
 
-    ESP_LOGI(TAG, "--- %u event terakhir ---", (unsigned)n);
+    ESP_LOGI(TAG, "--- last %u events ---", (unsigned)n);
 
     for (size_t i = 0; i < n; i++) {
         ESP_LOGI(TAG, "  #%lu %s value=%lu ts=%llu us",

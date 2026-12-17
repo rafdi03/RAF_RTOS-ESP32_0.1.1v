@@ -1,33 +1,33 @@
 /*
  * raf_com_types.h
  *
- *  RAF Com - Tipe & Konfigurasi Publik
+ *  RAF Com - Public Types & Configuration
  *
- *  PENTING: file ini TIDAK boleh meng-include app_config.h.
- *  Aplikasi yang mengisi raf_com_cfg_t; framework tetap generic.
+ *  IMPORTANT: this file MUST NOT include app_config.h.
+ *  The application populates raf_com_cfg_t; the framework stays generic.
  *
  *  ============================================================
- *  KONTRAK STATE (dibaca sebelum menulis modul aplikasi)
+ *  STATE CONTRACT (read before writing application modules)
  *  ============================================================
  *  UNINITIALIZED -> INITIALIZED -> RUNNING -> STOPPED
  *                       |             |
- *                       +-> ERROR <---+   (hanya kegagalan internal)
+ *                       +-> ERROR <---+   (internal failure only)
  *
- *  - raf_com_init()  : UNINITIALIZED -> INITIALIZED. Config tidak valid
- *                      TIDAK mengubah state (tetap UNINITIALIZED), supaya
- *                      pemanggil bisa memperbaiki config lalu coba lagi.
- *  - raf_com_start() : INITIALIZED -> RUNNING. Menyalakan event bus,
- *                      WiFi driver (Fase 2b), lalu netmgr (Fase 2c).
- *                      Kegagalan start driver TIDAK mengubah state:
- *                      tetap INITIALIZED dan boleh dicoba lagi.
- *  - raf_com_stop()  : RUNNING/INITIALIZED -> STOPPED. Terminal di v1.0;
- *                      init setelah STOPPED mengembalikan INVALID_STATE.
+ *  - raf_com_init()  : UNINITIALIZED -> INITIALIZED. Invalid config does
+ *                      NOT change state (stays UNINITIALIZED), so the
+ *                      caller can fix config and retry.
+ *  - raf_com_start() : INITIALIZED -> RUNNING. Starts event bus, WiFi
+ *                      driver (Phase 2b), then netmgr (Phase 2c). Driver
+ *                      start failure does NOT change state: it stays
+ *                      INITIALIZED and may be retried.
+ *  - raf_com_stop()  : RUNNING/INITIALIZED -> STOPPED. Terminal in v1.0;
+ *                      init after STOPPED returns ESP_ERR_INVALID_STATE.
  *
- *  ATURAN WAJIB:
- *  Semua fungsi komunikasi (publish, subscribe, command register, nanti
- *  MQTT publish) WAJIB mengembalikan ESP_ERR_INVALID_STATE bila state
- *  bukan RUNNING. Ini mencegah modul aplikasi "berhasil" memanggil
- *  publish padahal raf_com belum start.
+ *  MANDATORY RULE:
+ *  All communication functions (publish, subscribe, command register,
+ *  MQTT publish) MUST return ESP_ERR_INVALID_STATE if state is not
+ *  RUNNING. This prevents application modules from "succeeding" on
+ *  publish before raf_com has started.
  */
 
 #ifndef RAF_COM_TYPES_H_
@@ -48,19 +48,19 @@ extern "C" {
  * ============================================================ */
 typedef enum {
     RAF_COM_STATE_UNINITIALIZED = 0,
-    RAF_COM_STATE_INITIALIZED,     /* config diterima, event bus siap     */
-    RAF_COM_STATE_RUNNING,         /* event bus + service berjalan        */
-    RAF_COM_STATE_STOPPED,         /* terminal di v1.0                    */
-    RAF_COM_STATE_ERROR,           /* kegagalan internal (mutex/queue)    */
+    RAF_COM_STATE_INITIALIZED,     /* config accepted, event bus ready    */
+    RAF_COM_STATE_RUNNING,         /* event bus + services running        */
+    RAF_COM_STATE_STOPPED,         /* terminal in v1.0                    */
+    RAF_COM_STATE_ERROR,           /* internal failure (mutex/queue)      */
 } raf_com_state_t;
 
 /* ============================================================
- * Event - dipakai event bus (Fase 2a)
+ * Events - used by event bus (Phase 2a)
  *
- * RAF_EV_MAX adalah sentinel internal (stop task), bukan event publik.
+ * RAF_EV_MAX is an internal sentinel (stop task), not a public event.
  * ============================================================ */
 typedef enum {
-    RAF_EV_WIFI_STARTED = 0,   /* driver STA siap, netmgr boleh connect */
+    RAF_EV_WIFI_STARTED = 0,   /* STA driver ready, netmgr may connect  */
     RAF_EV_WIFI_UP,
     RAF_EV_WIFI_DOWN,
     RAF_EV_NET_UP,
@@ -75,27 +75,27 @@ typedef enum {
 } raf_com_event_t;
 
 /* ============================================================
- * Konfigurasi - diisi main.c dari app_config.h
+ * Configuration - populated by main.c from app_config.h
  * ============================================================ */
 typedef struct {
-    bool        enabled;       /* false = seluruh raf_com dimatikan */
+    bool        enabled;       /* false = entire raf_com disabled */
     const char *device_id;
     const char *device_model;
     const char *fw_version;
 
     struct {
-        bool        enabled;       /* false = WiFi dimatikan (mis. uji QEMU) */
+        bool        enabled;       /* false = WiFi disabled (e.g. QEMU test) */
         const char *ssid;
-        const char *password;      /* boleh "" untuk AP terbuka */
-        int         retry_max;     /* peringatan log; perangkat tetap retry */
-        int         retry_delay_ms;/* backoff awal, dilipatgandakan s/d 60 s */
+        const char *password;      /* may be "" for open AP */
+        int         retry_max;     /* log warning threshold; keeps retrying */
+        int         retry_delay_ms;/* initial backoff, doubled up to 60 s */
     } wifi;
 
     struct {
         bool        enabled;
-        const char *uri;           /* mqtt://host:port  atau mqtts:// */
-        const char *user;          /* boleh "" */
-        const char *pass;          /* boleh "" */
+        const char *uri;           /* mqtt://host:port or mqtts:// */
+        const char *user;          /* may be "" */
+        const char *pass;          /* may be "" */
         int         keepalive_s;
         const char *lwt_topic;
         const char *lwt_online;
@@ -110,10 +110,10 @@ typedef struct {
 
     struct {
         bool        enabled;
-        const char *topic;      /* topik publish snapshot */
-        int         qos;        /* QoS publish */
-        uint32_t    period_ms;  /* interval task */
-        uint32_t    warn_heap_bytes; /* batas ambang warning heap */
+        const char *topic;      /* snapshot publish topic */
+        int         qos;        /* publish QoS */
+        uint32_t    period_ms;  /* task interval */
+        uint32_t    warn_heap_bytes; /* heap warning threshold */
     } health;
 
     struct {
@@ -135,10 +135,10 @@ typedef struct {
 } raf_com_cfg_t;
 
 /* ============================================================
- * Status snapshot - untuk troubleshoot & HTTP /status
+ * Status snapshot - for troubleshooting & HTTP /status
  *
- * STABILITY: EXTENDED (v1.x). Field baru hanya boleh ditambah di akhir;
- * jangan akses field lewat offset/index mentah.
+ * STABILITY: EXTENDED (v1.x). New fields may only be appended at the end;
+ * do not access fields via raw offset/index.
  * ============================================================ */
 typedef struct {
     raf_com_state_t state;
@@ -159,19 +159,19 @@ typedef struct {
  * ============================================================ */
 
 /**
- * @brief Validasi + simpan konfigurasi, siapkan event bus (queue).
+ * @brief Validate and store configuration, prepare event bus (queue).
  *
  * STABILITY: STABLE (v1.x).
  *
- * Idempotent-safe: panggilan kedua mengembalikan ESP_ERR_INVALID_STATE.
- * Config tidak valid -> ESP_ERR_INVALID_ARG dan state TETAP UNINITIALIZED.
- * String di dalam cfg hanya disalin pointer-nya, jadi harus tetap valid
- * selama aplikasi berjalan (string literal dari app_config.h aman).
+ * Idempotent-safe: second call returns ESP_ERR_INVALID_STATE.
+ * Invalid config -> ESP_ERR_INVALID_ARG and state REMAINS UNINITIALIZED.
+ * Strings in cfg only have their pointers copied, so they must remain valid
+ * for the application lifetime (string literals from app_config.h are safe).
  */
 esp_err_t raf_com_init(const raf_com_cfg_t *cfg);
 
 /**
- * @brief INITIALIZED -> RUNNING (nyalakan event bus + service).
+ * @brief INITIALIZED -> RUNNING (start event bus and services).
  *
  * STABILITY: STABLE (v1.x).
  */
@@ -182,31 +182,31 @@ esp_err_t raf_com_start(void);
  *
  * STABILITY: STABLE (v1.x).
  *
- * Sengaja INDEPENDEN dari raf_stop() di raf_core: tidak ada saling
- * ketergantungan lifecycle. STOPPED bersifat terminal di v1.0.
+ * Intentionally INDEPENDENT from raf_stop() in raf_core: no mutual
+ * lifecycle dependency. STOPPED is terminal in v1.0.
  */
 esp_err_t raf_com_stop(void);
 
-/** @brief State saat ini (aman dari task mana pun). STABILITY: STABLE (v1.x). */
+/** @brief Current state (safe from any task). STABILITY: STABLE (v1.x). */
 raf_com_state_t raf_com_get_state(void);
 
-/** @brief Snapshot status (aman dipanggil kapan saja). STABILITY: EXTENDED (v1.x). */
+/** @brief Status snapshot (safe to call anytime). STABILITY: EXTENDED (v1.x). */
 raf_com_status_t raf_com_get_status(void);
 
 /**
- * @brief Konfigurasi aktif - HANYA BACA.
+ * @brief Active configuration - READ-ONLY.
  *
- * Return NULL bila belum init / error. Jangan simpan pointer ini untuk
- * ditulis; gunakan raf_com_get_config_copy() bila butuh salinan.
+ * Returns NULL if uninitialized or in error state. Do not retain this pointer
+ * for modification; use raf_com_get_config_copy() if a copy is needed.
  */
 const raf_com_cfg_t *raf_com_get_config(void);
 
 /**
- * @brief Salin konfigurasi aktif ke *out.
+ * @brief Copy active configuration into *out.
  *
- * @retval ESP_OK              salinan valid
- * @retval ESP_ERR_INVALID_ARG out == NULL
- * @retval ESP_ERR_INVALID_STATE belum init / error / stopped
+ * @retval ESP_OK                valid copy
+ * @retval ESP_ERR_INVALID_ARG   out == NULL
+ * @retval ESP_ERR_INVALID_STATE not initialized / error / stopped
  */
 esp_err_t raf_com_get_config_copy(raf_com_cfg_t *out);
 

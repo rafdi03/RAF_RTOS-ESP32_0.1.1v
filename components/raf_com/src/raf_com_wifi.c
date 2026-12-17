@@ -1,17 +1,17 @@
 /*
  * raf_com_wifi.c
  *
- *  RAF Com - WiFi STA (Fase 2b)
+ *  RAF Com - WiFi STA (Phase 2b)
  *
- *  Aturan yang dipegang di file ini:
- *    R1  event handler hanya publish, tidak blocking, tidak I/O berat
- *    R4  reconnect BUKAN tugas file ini (itu netmgr)
- *    R8  fail-fast saat init: SSID/password divalidasi sebelum driver
- *        disentuh, supaya kesalahan config terlihat di log awal
+ *  Rules enforced in this file:
+ *    R1  event handler only publishes; no blocking, no heavy I/O
+ *    R4  reconnect is NOT this file's job (belongs to netmgr)
+ *    R8  fail-fast on init: SSID/password validated before touching the
+ *        driver so config errors show up immediately in early logs
  *
- *  Tidak ada satu pun pemanggilan esp_wifi_connect() di sini. Kalau nanti
- *  ada yang menambahkannya, aturan pembagian tugas rusak: netmgr akan
- *  bertabrakan dengan handler dan jumlah retry tidak lagi terkendali.
+ *  There is not a single esp_wifi_connect() call here. Adding one later
+ *  would break separation of concerns: netmgr would collide with the
+ *  handler and retry counts would no longer be controlled.
  */
 
 #include "raf_com_wifi.h"
@@ -31,7 +31,7 @@
 
 static const char *TAG = "RAF_WIFI";
 
-/* Batas driver WiFi (bukan batas kita): SSID 32 byte, password 64 byte. */
+/* WiFi driver limits (not our own): SSID 32 bytes, password 64 bytes. */
 #define RAF_WIFI_SSID_MAX 32
 #define RAF_WIFI_PASS_MAX 64
 
@@ -41,12 +41,12 @@ static esp_netif_t         *s_netif       = NULL;
 static esp_event_handler_instance_t s_h_wifi = NULL;
 static esp_event_handler_instance_t s_h_ip   = NULL;
 
-/* Status ditulis dari task event IDF dan dibaca task lain. */
+/* Status written from IDF event task and read by other tasks. */
 static portMUX_TYPE          s_mux = portMUX_INITIALIZER_UNLOCKED;
 static raf_com_wifi_status_t s_status;
 
 /* ============================================================
- * Event handler - HANYA publish (B1 / R1)
+ * Event handler - ONLY publish (B1 / R1)
  * ============================================================ */
 static void wifi_event_handler(void *arg,
                                esp_event_base_t base,
@@ -62,12 +62,12 @@ static void wifi_event_handler(void *arg,
             s_status.started = true;
             portEXIT_CRITICAL(&s_mux);
 
-            ESP_LOGI(TAG, "driver STA siap; connect diatur netmgr");
+            ESP_LOGI(TAG, "STA driver ready; connect managed by netmgr");
             (void)raf_com_event_publish(RAF_EV_WIFI_STARTED, 0);
             break;
 
         case WIFI_EVENT_STA_CONNECTED:
-            ESP_LOGI(TAG, "terhubung ke AP, menunggu DHCP");
+            ESP_LOGI(TAG, "connected to AP, waiting for DHCP");
             break;
 
         case WIFI_EVENT_STA_DISCONNECTED: {
@@ -124,7 +124,7 @@ esp_err_t raf_com_wifi_init(const raf_com_cfg_t *cfg)
         return ESP_ERR_INVALID_ARG;
     }
     if (!cfg->wifi.enabled) {
-        ESP_LOGI(TAG, "WiFi dimatikan lewat config (wifi.enabled=false)");
+        ESP_LOGI(TAG, "WiFi disabled via config (wifi.enabled=false)");
         return ESP_OK;
     }
     if (s_initialized) {
@@ -138,22 +138,22 @@ esp_err_t raf_com_wifi_init(const raf_com_cfg_t *cfg)
     const size_t pass_len = strlen(cfg->wifi.password);
 
     if (ssid_len == 0 || ssid_len >= RAF_WIFI_SSID_MAX) {
-        ESP_LOGE(TAG, "panjang SSID tidak valid (%u byte)",
+        ESP_LOGE(TAG, "invalid SSID length (%u bytes)",
                  (unsigned)ssid_len);
         return ESP_ERR_INVALID_ARG;
     }
     if (pass_len >= RAF_WIFI_PASS_MAX) {
-        ESP_LOGE(TAG, "panjang password tidak valid (%u byte)",
+        ESP_LOGE(TAG, "invalid password length (%u bytes)",
                  (unsigned)pass_len);
         return ESP_ERR_INVALID_ARG;
     }
 
-    /* NVS dipakai driver WiFi/PHY. Kalau partisi rusak, resep IDF:
-     * erase sekali lalu init lagi. */
+    /* NVS is used by the WiFi/PHY driver. If partition is corrupted, IDF
+     * recipe: erase once then init again. */
     esp_err_t err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES ||
         err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        ESP_LOGW(TAG, "NVS perlu di-erase (%s)", esp_err_to_name(err));
+        ESP_LOGW(TAG, "NVS needs erase (%s)", esp_err_to_name(err));
         ESP_RETURN_ON_ERROR(nvs_flash_erase(), TAG, "nvs_flash_erase");
         err = nvs_flash_init();
     }
@@ -173,15 +173,15 @@ esp_err_t raf_com_wifi_init(const raf_com_cfg_t *cfg)
 
     s_netif = esp_netif_create_default_wifi_sta();
     if (s_netif == NULL) {
-        ESP_LOGE(TAG, "gagal membuat netif STA");
+        ESP_LOGE(TAG, "failed to create STA netif");
         return ESP_FAIL;
     }
 
     wifi_init_config_t init_cfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_RETURN_ON_ERROR(esp_wifi_init(&init_cfg), TAG, "esp_wifi_init");
 
-    /* Simpan config di RAM: koneksi tidak menulis NVS setiap retry.
-     * Ini penting untuk umur flash dan untuk soak test reconnect. */
+    /* Store config in RAM: connections do not write NVS on every retry.
+     * Important for flash wear and reconnect soak testing. */
     ESP_RETURN_ON_ERROR(esp_wifi_set_storage(WIFI_STORAGE_RAM),
                         TAG, "esp_wifi_set_storage");
 
@@ -213,7 +213,7 @@ esp_err_t raf_com_wifi_init(const raf_com_cfg_t *cfg)
 
     ESP_LOGI(TAG, "init OK - SSID '%s' (%s)",
              cfg->wifi.ssid,
-             (pass_len == 0) ? "tanpa password" : "dengan password");
+             (pass_len == 0) ? "open" : "with password");
     return ESP_OK;
 }
 
@@ -233,7 +233,7 @@ esp_err_t raf_com_wifi_start(void)
     }
 
     s_started = true;
-    ESP_LOGI(TAG, "start: driver WiFi aktif");
+    ESP_LOGI(TAG, "start: WiFi driver active");
     return ESP_OK;
 }
 

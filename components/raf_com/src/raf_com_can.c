@@ -74,7 +74,7 @@ esp_err_t raf_com_can_init(const raf_com_cfg_t *cfg)
 
     s_enabled = cfg->can.enabled;
     if (!s_enabled) {
-        ESP_LOGI(TAG, "CAN dinonaktifkan (fallback UART siap)");
+        ESP_LOGI(TAG, "CAN disabled (UART fallback ready)");
         return ESP_OK;
     }
 
@@ -84,7 +84,7 @@ esp_err_t raf_com_can_init(const raf_com_cfg_t *cfg)
 
     if (cfg->can.tx_pin < 0 || cfg->can.rx_pin < 0 ||
         cfg->can.tx_pin == cfg->can.rx_pin) {
-        ESP_LOGW(TAG, "Pin CAN tidak valid; CAN nonaktif");
+        ESP_LOGW(TAG, "Invalid CAN pins; CAN disabled");
         s_enabled = false;
         return ESP_OK;
     }
@@ -108,7 +108,7 @@ esp_err_t raf_com_can_init(const raf_com_cfg_t *cfg)
 
     esp_err_t err = raf_hal_can_init(&hcfg);
     if (err != ESP_OK) {
-        ESP_LOGW(TAG, "HAL CAN init gagal (%s); CAN nonaktif",
+        ESP_LOGW(TAG, "HAL CAN init failed (%s); CAN disabled",
                  esp_err_to_name(err));
         vSemaphoreDelete(s_tx_lock);
         s_tx_lock = NULL;

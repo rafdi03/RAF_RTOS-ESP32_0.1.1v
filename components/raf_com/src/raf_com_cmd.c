@@ -1,14 +1,14 @@
 /*
  * raf_com_cmd.c
  *
- *  RAF Com - Command Dispatcher (Fase 3c)
+ *  RAF Com - Command Dispatcher (Phase 3c)
  *
- *  Tiga aturan yang dipegang:
- *    1. Task MQTT hanya menyalin pesan ke queue (non-blocking). Tidak ada
- *       parsing/aksi di sana (R1).
- *    2. Handler aplikasi dipanggil dari task "raf_cmd", satu per satu.
- *    3. Subscribe ulang dilakukan setiap event MQTT_CONNECTED, karena
- *       broker lupa subscription setiap reconnect.
+ *  Three rules upheld:
+ *    1. The MQTT task only copies messages into the queue (non-blocking).
+ *       No parsing or actions happen there (R1).
+ *    2. Application handlers are called from the "raf_cmd" task, one by one.
+ *    3. Resubscribing happens on every MQTT_CONNECTED event, because the
+ *       broker discards subscriptions on reconnect.
  */
 
 #include "raf_com_cmd.h"
@@ -26,7 +26,7 @@
 static const char *TAG = "RAF_CMD";
 
 #define CMD_TASK_STACK   4096
-#define CMD_TASK_PRIO    4          /* RAF_PRIO_HIGH: perintah harus responsif */
+#define CMD_TASK_PRIO    4          /* RAF_PRIO_HIGH: commands must stay responsive */
 #define CMD_POLL_MS      200
 #define CMD_MAX_DEPTH    32
 
@@ -66,7 +66,7 @@ static void stats_inc(uint32_t *field)
 }
 
 /* ============================================================
- * Subscriber event bus (B1: hanya set flag)
+ * Event bus subscriber (B1: only sets flag)
  * ============================================================ */
 static void on_mqtt_connected(const raf_com_event_msg_t *ev, void *ctx)
 {
@@ -84,10 +84,10 @@ static void subscribe_all(void)
     for (size_t i = 0; i < s_handler_count; i++) {
         const esp_err_t err = s_sub_fn(s_handlers[i].topic, 1, s_sub_ctx);
         if (err != ESP_OK) {
-            ESP_LOGW(TAG, "subscribe '%s' gagal: %s",
+            ESP_LOGW(TAG, "subscribe '%s' failed: %s",
                      s_handlers[i].topic, esp_err_to_name(err));
         } else {
-            ESP_LOGI(TAG, "subscribe ulang '%s'", s_handlers[i].topic);
+            ESP_LOGI(TAG, "resubscribed '%s'", s_handlers[i].topic);
         }
     }
 }
@@ -107,7 +107,7 @@ static void dispatch(const cmd_msg_t *m)
     }
 
     stats_inc(&s_stats.no_handler);
-    ESP_LOGW(TAG, "tidak ada handler untuk '%s'", m->topic);
+    ESP_LOGW(TAG, "no handler for '%s'", m->topic);
     (void)raf_com_event_publish(RAF_EV_CMD_RECEIVED, 0);
 }
 
@@ -115,7 +115,7 @@ static void cmd_task(void *arg)
 {
     (void)arg;
 
-    ESP_LOGI(TAG, "task dispatcher jalan (prio=%d, stack=%d)",
+    ESP_LOGI(TAG, "dispatcher task running (prio=%d, stack=%d)",
              CMD_TASK_PRIO, CMD_TASK_STACK);
 
     while (s_running) {
@@ -131,7 +131,7 @@ static void cmd_task(void *arg)
         }
     }
 
-    ESP_LOGI(TAG, "task dispatcher berhenti");
+    ESP_LOGI(TAG, "dispatcher task stopped");
     s_task = NULL;
     vTaskDelete(NULL);
 }
@@ -164,7 +164,7 @@ esp_err_t raf_com_cmd_init(const raf_com_cfg_t *cfg)
 
     s_ready = true;
 
-    ESP_LOGI(TAG, "init: maks %d handler, data %d B, queue depth %d",
+    ESP_LOGI(TAG, "init: max %d handlers, data %d B, queue depth %d",
              RAF_COM_CMD_MAX_HANDLERS, RAF_COM_CMD_DATA_MAX - 1,
              cfg->buffer.cmd_queue_depth);
     return ESP_OK;
@@ -186,7 +186,7 @@ esp_err_t raf_com_cmd_register(const char *topic,
         return ESP_ERR_INVALID_SIZE;
     }
     if (s_handler_count >= RAF_COM_CMD_MAX_HANDLERS) {
-        ESP_LOGE(TAG, "tabel handler penuh (%d)",
+        ESP_LOGE(TAG, "handler table full (%d)",
                  RAF_COM_CMD_MAX_HANDLERS);
         return ESP_ERR_NO_MEM;
     }
@@ -228,7 +228,7 @@ esp_err_t raf_com_cmd_start(void)
         return ESP_ERR_INVALID_STATE;
     }
 
-    /* Queue depth dari config, dibatasi supaya tidak boros RAM. */
+    /* Queue depth from config, capped to avoid excessive RAM usage. */
     raf_com_cfg_t cfg;
     const esp_err_t cfg_err = raf_com_get_config_copy(&cfg);
     int depth = (cfg_err == ESP_OK) ? cfg.buffer.cmd_queue_depth : 8;
@@ -242,7 +242,7 @@ esp_err_t raf_com_cmd_start(void)
 
     s_queue = xQueueCreate((UBaseType_t)depth, sizeof(cmd_msg_t));
     if (s_queue == NULL) {
-        ESP_LOGE(TAG, "gagal membuat queue");
+        ESP_LOGE(TAG, "failed to create queue");
         return ESP_ERR_NO_MEM;
     }
 
@@ -255,7 +255,7 @@ esp_err_t raf_com_cmd_start(void)
         s_started = false;
         vQueueDelete(s_queue);
         s_queue = NULL;
-        ESP_LOGE(TAG, "gagal membuat task");
+        ESP_LOGE(TAG, "failed to create task");
         return ESP_ERR_NO_MEM;
     }
 
@@ -277,7 +277,7 @@ esp_err_t raf_com_cmd_stop(void)
     }
 
     if (s_task != NULL) {
-        ESP_LOGW(TAG, "task tidak berhenti dalam 1 s - dihapus paksa");
+        ESP_LOGW(TAG, "task did not stop within 1 s - force deleted");
         vTaskDelete(s_task);
         s_task = NULL;
     }
@@ -306,7 +306,7 @@ esp_err_t raf_com_cmd_deinit(void)
 }
 
 /* ============================================================
- * Dipanggil dari handler MQTT (B1: non-blocking)
+ * Called from MQTT handler (B1: non-blocking)
  * ============================================================ */
 esp_err_t raf_com_cmd_queue_push(const char *topic, int topic_len,
                                  const char *data, int data_len)
@@ -336,7 +336,7 @@ esp_err_t raf_com_cmd_queue_push(const char *topic, int topic_len,
 
     if (xQueueSend(s_queue, &m, 0) != pdTRUE) {
         stats_inc(&s_stats.dropped_full);
-        ESP_LOGW(TAG, "queue penuh - perintah dibuang");
+        ESP_LOGW(TAG, "queue full - command dropped");
         return ESP_ERR_NO_MEM;
     }
 

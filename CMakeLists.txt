@@ -3,11 +3,11 @@
 cmake_minimum_required(VERSION 3.22)
 
 # ============================================================
-# RAF Framework — Component Whitelist
+# RAF Framework - Component Whitelist
 # ------------------------------------------------------------
-# Hanya component ini yang dibuild.
-# raf_com (baru) = skeleton Fase 1: init/validasi config + status.
-# Kode lama dipindah ke legacy/raf_com_legacy (tidak dibuild).
+# Only these components are built.
+# raf_com (new) = Phase 1 skeleton: config init/validation + status.
+# Legacy code was moved to legacy/raf_com_legacy (not built).
 # ============================================================
 set(COMPONENTS
     main
@@ -22,9 +22,9 @@ set(COMPONENTS
     raf_modules
 )
 
-# Di Windows, beberapa instalasi git (mis. paket scoop minimal) tidak punya
-# `git submodule`. IDF memanggilnya saat configure dan mencetak error palsu.
-# Jika GIT_EXECUTABLE belum diset, arahkan ke Git for Windows standar.
+# On Windows, some git installations (e.g., minimal scoop packages) lack
+# `git submodule`. IDF invokes it during configure and prints a spurious error.
+# If GIT_EXECUTABLE is not set yet, point it to standard Git for Windows.
 if(WIN32 AND NOT DEFINED GIT_EXECUTABLE)
     foreach(_raf_git "C:/Program Files/Git/cmd/git.exe" "C:/Program Files/Git/bin/git.exe")
         if(EXISTS "${_raf_git}")
@@ -35,6 +35,6 @@ if(WIN32 AND NOT DEFINED GIT_EXECUTABLE)
 endif()
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
-# CATATAN: jangan set MINIMAL_BUILD saat COMPONENTS sudah didefinisikan.
-# IDF akan mengabaikannya dan mencetak warning.
+# NOTE: do not set MINIMAL_BUILD when COMPONENTS is already defined.
+# IDF will ignore it and print a warning.
 project(raf-framework)

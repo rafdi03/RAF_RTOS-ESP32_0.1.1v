@@ -3,8 +3,8 @@
  *
  *  RAF Com - Umbrella Header
  *
- *  Aplikasi cukup meng-include file ini. Header lain ditambahkan
- *  bertahap sesuai fase (wifi, netmgr, mqtt, cmd, health, http).
+ *  Applications only need to include this file. Other headers are added
+ *  incrementally by phase (wifi, netmgr, mqtt, cmd, health, http).
  */
 
 #ifndef RAF_COM_H_
@@ -23,17 +23,17 @@
 #include "raf_com_link.h"
 
 /**
- * @brief Publish ke MQTT; kalau MQTT belum terhubung, item masuk offline buffer.
+ * @brief Publish to MQTT; if MQTT is not connected, enqueue into offline buffer.
  *
- * STABILITY: STABLE (v1.x). Perubahan breaking hanya di v2.0.
+ * STABILITY: STABLE (v1.x). Breaking changes only in v2.0.
  *
- * @retval ESP_OK                publish dikirim atau ditampung offline buffer
- * @retval ESP_ERR_INVALID_ARG   topic atau data NULL
- * @retval ESP_ERR_INVALID_STATE raf_com belum RUNNING
- * @retval ESP_ERR_INVALID_SIZE  topic >= 64 atau data >= 192 byte (saat offline)
- * @retval ESP_ERR_NO_MEM        buffer penuh dan item gagal masuk
+ * @retval ESP_OK                published or queued into offline buffer
+ * @retval ESP_ERR_INVALID_ARG   topic or data is NULL
+ * @retval ESP_ERR_INVALID_STATE raf_com is not RUNNING
+ * @retval ESP_ERR_INVALID_SIZE  topic >= 64 or data >= 192 bytes (when offline)
+ * @retval ESP_ERR_NO_MEM        buffer full and item failed to enqueue
  *
- * @note Non-blocking. Jika buffer penuh, item tertua dibuang (FIFO).
+ * @note Non-blocking. If the buffer is full, the oldest item is dropped (FIFO).
  */
 esp_err_t raf_com_publish(const char *topic, const char *data, int qos);
 

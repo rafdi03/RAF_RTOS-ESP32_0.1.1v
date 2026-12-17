@@ -1,18 +1,18 @@
 /*
  * raf_com_mqtt.h
  *
- *  RAF Com - MQTT Transport (Fase 3a)
+ *  RAF Com - MQTT Transport (Phase 3a)
  *
- *  Peran modul:
- *    - membuat esp_mqtt client (LWT dari cfg->mqtt)
- *    - menerima event MQTT dan meneruskannya:
- *        MQTT_EVENT_CONNECTED -> publish LWT online + event bus
+ *  Module responsibilities:
+ *    - create esp_mqtt client (LWT from cfg->mqtt)
+ *    - handle MQTT events and forward them:
+ *        MQTT_EVENT_CONNECTED    -> publish online LWT + event bus
  *        MQTT_EVENT_DISCONNECTED -> event bus
- *        MQTT_EVENT_DATA -> push ke queue cmd (raf_com_cmd_queue_push)
- *    - sink buffer: raf_com_mqtt_publish_now()
- *    - subscribe fn cmd: raf_com_mqtt_subscribe(topic, qos)
+ *        MQTT_EVENT_DATA         -> push to cmd queue (raf_com_cmd_queue_push)
+ *    - buffer sink: raf_com_mqtt_publish_now()
+ *    - cmd subscribe fn: raf_com_mqtt_subscribe(topic, qos)
  *
- *  Modul ini TIDAK meng-include app_config.h; semuanya via raf_com_cfg_t.
+ *  This module does NOT include app_config.h; everything comes via raf_com_cfg_t.
  */
 
 #ifndef RAF_COM_MQTT_H_
@@ -38,26 +38,26 @@ typedef struct {
     int32_t  last_error;
 } raf_com_mqtt_status_t;
 
-/** @brief Inisialisasi client MQTT. Dipanggil raf_com_start() setelah netmgr. */
+/** @brief Initialize MQTT client. Called by raf_com_start() after netmgr. */
 esp_err_t raf_com_mqtt_start(void);
 
-/** @brief Hentikan client MQTT. Dipanggil raf_com_stop(). */
+/** @brief Stop MQTT client. Called by raf_com_stop(). */
 esp_err_t raf_com_mqtt_stop(void);
 
-/** @brief Subscribe topik ke broker. Hanya bila connected. */
+/** @brief Subscribe to topic on broker. Only valid when connected. */
 esp_err_t raf_com_mqtt_subscribe(const char *topic, int qos);
 
-/** @brief Publish sekali (langsung ke broker). Bisa dipanggil dari sink
- *          buffer dan dari publish publik raf_com_publish().
+/** @brief Publish once (directly to broker). Can be called from buffer sink
+ *         or from public raf_com_publish().
  *
- * @retval ESP_OK              terkirim
- * @retval ESP_ERR_INVALID_STATE client belum start atau belum connected
- * @retval ESP_FAIL            broker menolak
+ * @retval ESP_OK                sent
+ * @retval ESP_ERR_INVALID_STATE client not started or not connected
+ * @retval ESP_FAIL              broker rejected
  */
 esp_err_t raf_com_mqtt_publish_now(const char *topic, const char *data,
                                    int len, int qos);
 
-/** @brief Snapshot status MQTT (aman dari task mana pun). */
+/** @brief MQTT status snapshot (safe from any task). */
 raf_com_mqtt_status_t raf_com_mqtt_get_status(void);
 
 #ifdef __cplusplus

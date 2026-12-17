@@ -5,12 +5,12 @@
  *  Created on: 15 Dec 2026
  *      Author: Rafdi
  *
- *  Mendukung switching by-request:
- *    - "C01" -> aktifkan UART (jika tersedia; jika gagal tetap di transport aktif)
- *    - "C02" -> aktifkan CAN Bus (jika tidak terdeteksi tetap di UART)
- *  Menggunakan TX Ring Buffer (RINGBUF_TYPE_NOSPLIT) + dedicated TX task
- *  agar pengiriman data banyak tetap non-blocking dan tidak kehilangan data
- *  saat pembacaan RX berlangsung.
+ *  Supports on-request switching:
+ *    - "C01" -> activate UART (if available; if failed, stay on active transport)
+ *    - "C02" -> activate CAN Bus (if not detected, stay on UART)
+ *  Uses a TX Ring Buffer (RINGBUF_TYPE_NOSPLIT) + dedicated TX task so
+ *  bulk transmissions remain non-blocking and do not drop data while RX
+ *  reads are in progress.
  */
 
 #ifndef RAF_COM_LINK_H_
@@ -50,15 +50,15 @@ esp_err_t raf_com_link_deinit(void);
 esp_err_t raf_com_link_set_rx_cb(raf_com_link_rx_cb_t cb, void *ctx);
 
 /**
- * @brief Antrekan string ke TX Ring Buffer untuk dikirim lewat link aktif.
+ * @brief Enqueue string into TX Ring Buffer to send over the active link.
  *
- * Non-blocking; jika link aktif gagal saat TX, otomatis fallback ke link
- * cadangan yang sehat.
+ * Non-blocking; if the active link fails during TX, automatically falls back
+ * to a healthy backup link.
  */
 esp_err_t raf_com_link_send(const char *str);
 
 /**
- * @brief Pilih transport aktif secara manual (dengan cek kesehatan & fallback).
+ * @brief Manually select active transport (with health check and fallback).
  */
 esp_err_t raf_com_link_select(raf_com_link_type_t target);
 

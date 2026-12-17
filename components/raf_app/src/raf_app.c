@@ -24,7 +24,7 @@ static esp_err_t raf_app_register_one(const raf_module_t *mod,
         return ESP_ERR_INVALID_ARG;
     }
 
-    /* ---- 1. Init (opsional) ---- */
+    /* ---- 1. Init (optional) ---- */
     if (mod->init != NULL) {
         esp_err_t err = mod->init();
         if (err != ESP_OK) {
@@ -40,7 +40,7 @@ static esp_err_t raf_app_register_one(const raf_module_t *mod,
         ESP_LOGI(TAG, "[%s] init OK", mod->name);
     }
 
-    /* ---- 2. Register task (opsional) ---- */
+    /* ---- 2. Register task (optional) ---- */
     if (mod->task.callback != NULL) {
         if (mod->task.name[0] == '\0') {
             ESP_LOGE(TAG, "[%s] task.name empty", mod->name);
@@ -104,7 +104,7 @@ esp_err_t raf_app_register_modules_ex(const raf_module_t *modules, size_t count,
                          modules[i].name);
                 return err;
             }
-            /* Optional module gagal - lanjut */
+            /* Optional module failed - continue */
         }
 
         if (registered_out) (*registered_out)++;

@@ -6,10 +6,10 @@
  *      Author: Rafdi
  *
  *  Layer 3 Service:
- *    - Producer memanggil raf_logger_write() secara non-blocking (masuk raf_rb_t).
- *    - Task writer terpisah menulis ke storage dan melakukan rotasi otomatis.
- *    - Pembacaan log (raf_logger_read_lines) dilindungi mutex sehingga aman
- *      ketika dijalankan bersamaan dengan penulisan maupun WiFi/MQTT/UART/CAN.
+ *    - Producers call raf_logger_write() in a non-blocking manner (queued into raf_rb_t).
+ *    - A separate writer task writes to storage and performs automatic log rotation.
+ *    - Log reads (raf_logger_read_lines) are protected by a mutex so they are safe
+ *      when executed concurrently with writes or WiFi/MQTT/UART/CAN.
  */
 
 #ifndef RAF_LOGGER_H_

@@ -146,7 +146,7 @@ esp_err_t raf_hal_gpio_isr_init(void)
     }
 
     s_isr_initialized = true;
-    ESP_LOGI(TAG, "ISR dispatcher siap (max=%d pin, queue=%d)",
+    ESP_LOGI(TAG, "ISR dispatcher ready (max=%d pins, queue=%d)",
              HAL_ISR_MAX_SLOTS, HAL_ISR_QUEUE_DEPTH);
     return ESP_OK;
 }

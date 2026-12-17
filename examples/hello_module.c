@@ -1,12 +1,12 @@
 /*
  * hello_module.c
  *
- *  RAF Framework - Contoh Minimal (< 5 Menit Jalan)
+ *  RAF Framework - Minimal Example (Running in < 5 Minutes)
  *
- *  Cara pakai:
- *    1. Salin fungsi hello_init / hello_task dan entri s_hello_module ke main.c.
- *    2. Set APP_WIFI_SSID & APP_WIFI_PASSWORD di main/app_config.h.
- *    3. Jalankan: .\build.ps1 -p COMx flash monitor
+ *  Usage:
+ *    1. Copy the hello_init / hello_task functions and s_hello_module entry into main.c.
+ *    2. Set APP_WIFI_SSID & APP_WIFI_PASSWORD in main/app_config.h.
+ *    3. Run: .\build.ps1 -p COMx flash monitor
  */
 
 #include <stdio.h>
@@ -22,7 +22,7 @@ static uint32_t    s_counter = 0;
 static esp_err_t hello_init(void)
 {
     s_counter = 0;
-    ESP_LOGI(TAG, "hello_module siap");
+    ESP_LOGI(TAG, "hello_module ready");
     return ESP_OK;
 }
 
@@ -34,12 +34,12 @@ static void hello_task(void *arg)
     char payload[64];
     snprintf(payload, sizeof(payload), "{\"hello\":%lu}", (unsigned long)s_counter);
 
-    /* Non-blocking: kirim ke MQTT, atau masuk offline buffer bila belum online */
+    /* Non-blocking: send to MQTT, or enqueue in offline buffer if not online yet */
     (void)raf_com_publish("device/hello/ping", payload, 0);
     ESP_LOGI(TAG, "ping #%lu", (unsigned long)s_counter);
 }
 
-/* Contoh deskriptor modul untuk dimasukkan ke tabel s_modules[] di main.c */
+/* Example module descriptor to add to the s_modules[] table in main.c */
 const raf_module_t g_hello_module = {
     .name     = "hello",
     .required = true,

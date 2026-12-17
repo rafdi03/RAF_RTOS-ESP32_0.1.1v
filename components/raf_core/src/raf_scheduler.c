@@ -40,11 +40,11 @@ static size_t                  s_task_count    = 0;
 static volatile raf_scheduler_state_t s_state   = RAF_STATE_UNINITIALIZED;
 static SemaphoreHandle_t       s_registry_lock = NULL;
 
-/* Flag global: diminta berhenti oleh raf_stop() */
+/* Global flag: stop requested by raf_stop() */
 static volatile bool           s_stop_request  = false;
 
 /* ============================================================
- * Helper: validasi ID
+ * Helper: ID validation
  * ============================================================ */
 static inline raf_slot_t *raf_slot_by_id(raf_task_id_t id)
 {
@@ -66,7 +66,7 @@ static esp_err_t raf_wdt_configure(uint32_t timeout_ms)
 
     esp_err_t err = esp_task_wdt_reconfigure(&cfg);
     if (err != ESP_OK) {
-        /* Belum diinisialisasi? Coba init. */
+        /* Not yet initialized? Try init. */
         err = esp_task_wdt_init(&cfg);
     }
 
@@ -129,8 +129,8 @@ static esp_err_t raf_validate(const raf_task_config_t *cfg)
 }
 
 /* ============================================================
- * Helper: tunggu sampai tick target (dipecah chunk agar raf_stop()
- * bisa menghentikan task dalam waktu wajar walau perioda panjang).
+ * Helper: wait until target tick (split into chunks so raf_stop()
+ * can stop tasks within a reasonable time even for long periods).
  * ============================================================ */
 static void raf_wait_until(TickType_t target_tick)
 {
@@ -156,7 +156,7 @@ static void raf_task_wrapper(void *arg)
     raf_slot_t *slot = (raf_slot_t *)arg;
 
     /* Phase delay (stagger tasks to avoid CPU burst at boot).
-     * Memakai raf_wait_until agar raf_stop() tetap responsif. */
+     * Uses raf_wait_until so raf_stop() remains responsive. */
     if (slot->config.phase_ms > 0) {
         raf_wait_until(xTaskGetTickCount() +
                        pdMS_TO_TICKS(slot->config.phase_ms));
@@ -175,7 +175,7 @@ static void raf_task_wrapper(void *arg)
         uint32_t period_ms;
         uint32_t deadline_ms;
 
-        /* Baca state di bawah mutex slot */
+        /* Read state under slot mutex */
         xSemaphoreTake(slot->lock, portMAX_DELAY);
         en          = slot->enabled;
         period_ms   = slot->config.period_ms;
@@ -203,7 +203,7 @@ static void raf_task_wrapper(void *arg)
             int64_t end_us  = esp_timer_get_time();
             uint32_t exec_us = (uint32_t)(end_us - start_us);
 
-            /* Jitter: selisih absolut start aktual vs jadwal */
+            /* Jitter: absolute difference between actual start and scheduled time */
             int64_t jitter = start_us - expected_us;
             if (jitter < 0) jitter = -jitter;
 
@@ -219,13 +219,13 @@ static void raf_task_wrapper(void *arg)
                 slot->max_jitter_us = (uint32_t)jitter;
             }
 
-            /* Overrun: durasi callback melebihi deadline */
+            /* Overrun: callback duration exceeded deadline */
             if (deadline_ms > 0 &&
                 exec_us > (uint32_t)(deadline_ms * 1000UL)) {
                 slot->execution_overruns++;
             }
 
-            /* Deadline miss: selesai setelah expected + deadline */
+            /* Deadline miss: finished after expected + deadline */
             if (deadline_ms > 0) {
                 int64_t deadline_us = expected_us +
                                       (int64_t)deadline_ms * 1000LL;
@@ -241,7 +241,7 @@ static void raf_task_wrapper(void *arg)
         esp_task_wdt_reset();
 #endif
 
-        /* Jadwal berikutnya */
+        /* Next schedule */
         raf_wait_until(x_last_wake + x_freq);
         x_last_wake += x_freq;
 
@@ -249,8 +249,8 @@ static void raf_task_wrapper(void *arg)
             expected_us += period_us;
         }
 
-        /* Deteksi perioda terlewat: wake-up tertunda >= 1 perioda.
-         * Jadwal di-resync supaya tidak terjadi "catch-up burst". */
+        /* Missed-period detection: wake-up delayed >= 1 period.
+         * Resync schedule to prevent a "catch-up burst". */
         TickType_t now  = xTaskGetTickCount();
         TickType_t late = now - x_last_wake;
 
@@ -340,7 +340,7 @@ esp_err_t raf_task_register(const raf_task_config_t *config,
     raf_slot_t *slot = &s_slots[s_task_count];
     memset(slot, 0, sizeof(raf_slot_t));
 
-    /* Copy config dengan jaminan nama null-terminated */
+    /* Copy config guaranteeing null-terminated name */
     memcpy(&slot->config, config, sizeof(raf_task_config_t));
     slot->config.name[RAF_TASK_NAME_MAX_LEN - 1] = '\0';
 
@@ -468,18 +468,18 @@ esp_err_t raf_stop(void)
         return ESP_ERR_INVALID_STATE;
     }
 
-    /* Jangan biarkan task framework menghentikan dirinya sendiri */
+    /* Do not allow a framework task to stop itself */
     TaskHandle_t self = xTaskGetCurrentTaskHandle();
     for (size_t i = 0; i < s_task_count; i++) {
         if (s_slots[i].handle == self) {
-            ESP_LOGE(TAG, "raf_stop: tidak boleh dipanggil dari callback task");
+            ESP_LOGE(TAG, "raf_stop: cannot be called from a task callback");
             return ESP_ERR_INVALID_STATE;
         }
     }
 
     s_stop_request = true;
 
-    /* Tunggu semua task keluar */
+    /* Wait for all tasks to exit */
     uint32_t max_period = 0;
     for (size_t i = 0; i < s_task_count; i++) {
         if (s_slots[i].config.period_ms > max_period) {
@@ -508,7 +508,7 @@ esp_err_t raf_stop(void)
         if (all_done) break;
 
         if ((xTaskGetTickCount() - start) > timeout) {
-            ESP_LOGE(TAG, "raf_stop timeout (%lu ms) - task masih berjalan",
+            ESP_LOGE(TAG, "raf_stop timeout (%lu ms) - task still running",
                      (unsigned long)(max_period + 1000));
             s_stop_request = false;
             return ESP_ERR_TIMEOUT;
@@ -517,7 +517,7 @@ esp_err_t raf_stop(void)
         vTaskDelay(pdMS_TO_TICKS(10));
     }
 
-    /* Cleanup: hapus mutex slot, kosongkan tabel */
+    /* Cleanup: delete slot mutexes, clear table */
     if (s_registry_lock != NULL) {
         xSemaphoreTake(s_registry_lock, portMAX_DELAY);
     }

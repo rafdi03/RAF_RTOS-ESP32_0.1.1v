@@ -1,12 +1,12 @@
 /*
  * raf_com_health.h
  *
- *  RAF Com - Health Beacon (Fase 3d)
+ *  RAF Com - Health Beacon (Phase 3d)
  *
- *  Task "raf_health" berjalan tiap cfg->health.period_ms dan mempublikasikan
- *  JSON ringkas ke topik dari raf_com_cfg_t (health.topic).
- *  Snapshot diambil dari sumber otoritatif: status WiFi, status MQTT,
- *  status netmgr, heap, isi buffer, jumlah command dispatched.
+ *  Task "raf_health" runs every cfg->health.period_ms and publishes
+ *  a compact JSON payload to the topic in raf_com_cfg_t (health.topic).
+ *  The snapshot is taken from authoritative sources: WiFi status, MQTT
+ *  status, netmgr status, heap, buffer count, and commands dispatched.
  */
 
 #ifndef RAF_COM_HEALTH_H_
@@ -23,9 +23,9 @@ extern "C" {
 #endif
 
 /**
- * @brief Snapshot health perangkat.
+ * @brief Device health snapshot.
  *
- * STABILITY: EXTENDED (v1.x). Field baru hanya boleh ditambah di akhir.
+ * STABILITY: EXTENDED (v1.x). New fields may only be appended at the end.
  */
 typedef struct {
     uint32_t uptime_s;

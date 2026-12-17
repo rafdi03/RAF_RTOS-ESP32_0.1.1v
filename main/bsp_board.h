@@ -5,9 +5,9 @@
  *  Created on: 16 Dec 2026
  *      Author: Rafdi
  *
- *  Layer 2 (BSP): mendefinisikan koneksi fisik board (pin GPIO, bus I2C,
- *  UART, CAN, alamat perangkat) terpisah dari konfigurasi logika aplikasi.
- *  Pin LCD, IMU, dan Relay di bawah adalah [CONTOH] dan bebas diubah/hapus.
+ *  Layer 2 (BSP): defines physical board connections (GPIO pins, I2C buses,
+ *  UART, CAN, device addresses) separate from application logic configuration.
+ *  The LCD, IMU, and Relay pins below are [EXAMPLE] entries and may be changed/deleted.
  */
 
 #pragma once
@@ -16,18 +16,18 @@
 
 // ============ TARGET BOARD ============
 // v1.0 default: ESP32-WROOM-32.
-// Untuk WROVER (PSRAM memakai GPIO 16/17) aktifkan APP_BOARD_WROVER;
-// pin LCD otomatis pindah ke 21/22.
+// For WROVER (PSRAM uses GPIO 16/17) enable APP_BOARD_WROVER;
+// LCD pins automatically move to 21/22.
 // #define APP_BOARD_WROVER
 
-// ============ [CONTOH] BUS I2C 0 (LCD) - hapus/ganti sesuai proyek ============
+// ============ [EXAMPLE] I2C BUS 0 (LCD) - remove/replace per project ============
 #define I2C_PORT_LCD        RAF_HAL_I2C_PORT_0
 #if defined(APP_BOARD_WROVER)
-// WROVER: GPIO 16/17 dipakai PSRAM. LCD pindah ke 21/22.
+// WROVER: GPIO 16/17 are used by PSRAM. LCD moves to 21/22.
 #define PIN_LCD_SDA         22
 #define PIN_LCD_SCL         21
 #else
-// WROOM: default v1.0
+// WROOM: v1.0 default
 #define PIN_LCD_SDA         17
 #define PIN_LCD_SCL         16
 #endif
@@ -35,7 +35,7 @@
 #define LCD_COLS            16
 #define LCD_ROWS            2
 
-// ============ [CONTOH] BUS I2C 1 (IMU) - hapus/ganti sesuai proyek ============
+// ============ [EXAMPLE] I2C BUS 1 (IMU) - remove/replace per project ============
 #define I2C_PORT_IMU        RAF_HAL_I2C_PORT_1
 #define PIN_IMU_SDA         14
 #define PIN_IMU_SCL         27
@@ -54,25 +54,25 @@
 #define CAN_TX_ID           0x120
 #define CAN_RX_ID           0x121
 
-// ============ [CONTOH] RELAY (TUNGGAL) - hapus/ganti sesuai proyek ============
+// ============ [EXAMPLE] RELAY (SINGLE) - remove/replace per project ============
 #define PIN_RELAY           4
-#define RELAY_ACTIVE_LEVEL  1   // 1=active-high, 0=active-low (pull-down 10k)
+#define RELAY_ACTIVE_LEVEL  1   // 1=active-high, 0=active-low (10k pull-down)
 
-// ============ MICROSD SPI (DATA LOGGER OPSIONAL) ============
-// Dipakai saat APP_LOGGER_BACKEND = RAF_STORAGE_SD_SPI atau RAF_STORAGE_AUTO
+// ============ MICROSD SPI (OPTIONAL DATA LOGGER) ============
+// Used when APP_LOGGER_BACKEND = RAF_STORAGE_SD_SPI or RAF_STORAGE_AUTO
 #define PIN_SD_MOSI         23
 #define PIN_SD_MISO         19
 #define PIN_SD_SCLK         32
 #define PIN_SD_CS           33
 #define SD_MAX_FREQ_KHZ     10000
 
-// ============ GUARDRAIL BENTROK PIN (COMPILE-TIME) ============
+// ============ PIN CONFLICT GUARDRAILS (COMPILE-TIME) ============
 #if (PIN_UART_TX == PIN_UART_RX) || (PIN_CAN_TX == PIN_CAN_RX)
-#error "Pin TX dan RX pada UART atau CAN tidak boleh sama"
+#error "TX and RX pins for UART or CAN must not be identical"
 #endif
 #if (PIN_UART_TX == PIN_CAN_TX) || (PIN_UART_TX == PIN_CAN_RX) || \
     (PIN_UART_RX == PIN_CAN_TX) || (PIN_UART_RX == PIN_CAN_RX)
-#error "Pin UART bentrok dengan pin CAN Bus di bsp_board.h"
+#error "UART pins conflict with CAN Bus pins in bsp_board.h"
 #endif
 #if (PIN_SD_MOSI == PIN_UART_TX) || (PIN_SD_MOSI == PIN_UART_RX) || \
     (PIN_SD_MISO == PIN_UART_TX) || (PIN_SD_MISO == PIN_UART_RX) || \
@@ -82,5 +82,5 @@
     (PIN_SD_MISO == PIN_CAN_TX)  || (PIN_SD_MISO == PIN_CAN_RX)  || \
     (PIN_SD_SCLK == PIN_CAN_TX)  || (PIN_SD_SCLK == PIN_CAN_RX)  || \
     (PIN_SD_CS   == PIN_CAN_TX)  || (PIN_SD_CS   == PIN_CAN_RX)
-#error "Pin MicroSD SPI bentrok dengan pin UART atau CAN Bus di bsp_board.h"
+#error "MicroSD SPI pins conflict with UART or CAN Bus pins in bsp_board.h"
 #endif

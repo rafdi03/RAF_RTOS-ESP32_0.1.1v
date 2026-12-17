@@ -1,16 +1,16 @@
 /*
  * raf_com_netmgr.h
  *
- *  RAF Com - Network Manager (Fase 2c)
+ *  RAF Com - Network Manager (Phase 2c)
  *
- *  PEMILIK TUNGGAL state koneksi (R4). Hanya netmgr yang boleh:
- *    - memanggil esp_wifi_connect()
- *    - menghitung retry dan backoff
- *    - menentukan kapan perangkat dianggap online
+ *  SOLE OWNER of connection state (R4). Only netmgr may:
+ *    - call esp_wifi_connect()
+ *    - track retries and backoff
+ *    - determine when the device is considered online
  *
- *  Modul lain (MQTT, health, LCD) hanya membaca lewat
- *  raf_com_netmgr_is_online() atau raf_com_netmgr_get_status(), dan
- *  bereaksi pada event RAF_EV_NET_UP / RAF_EV_NET_DOWN.
+ *  Other modules (MQTT, health, LCD) only read state via
+ *  raf_com_netmgr_is_online() or raf_com_netmgr_get_status(), and
+ *  react to RAF_EV_NET_UP / RAF_EV_NET_DOWN events.
  *
  *  State machine:
  *
@@ -20,12 +20,12 @@
  *                                   v                       v
  *                                BACKOFF <------------------+
  *                                   |
- *                                   | backoff habis
+ *                                   | backoff elapsed
  *                                   +--> CONNECTING
  *
- *  Backoff: retry_delay_ms (config) x 2 setiap kegagalan, maksimum 60 s.
- *  retry_max hanya untuk peringatan log; perangkat TETAP mencoba, supaya
- *  pulih sendiri setelah router mati lama (skenario soak test).
+ *  Backoff: retry_delay_ms (config) x 2 per failure, up to 60 s max.
+ *  retry_max is only for log warnings; the device KEEPS retrying so it
+ *  can self-recover after a prolonged router outage (soak test scenario).
  */
 
 #ifndef RAF_COM_NETMGR_H_
@@ -50,41 +50,41 @@ typedef enum {
 } raf_com_net_state_t;
 
 /**
- * @brief Snapshot status koneksi internal netmgr.
+ * @brief Internal netmgr connection status snapshot.
  *
- * STABILITY: INTERNAL. Struktur detail dapat berubah; aplikasi sebaiknya
- * memakai raf_com_netmgr_is_online() atau raf_com_get_status().
+ * STABILITY: INTERNAL. Detailed fields may change; applications should
+ * prefer raf_com_netmgr_is_online() or raf_com_get_status().
  */
 typedef struct {
     raf_com_net_state_t state;
     uint32_t            state_since_ms;
-    uint32_t            retry_count;   /* attempt sejak ONLINE terakhir */
-    uint32_t            backoff_ms;    /* backoff berlaku saat ini      */
-    int32_t             last_reason;   /* reason WIFI_DOWN terakhir     */
+    uint32_t            retry_count;   /* attempts since last ONLINE    */
+    uint32_t            backoff_ms;    /* currently active backoff      */
+    int32_t             last_reason;   /* last WIFI_DOWN reason         */
     bool                online;
 } raf_com_netmgr_status_t;
 
 /**
- * @brief Siapkan event group + subscribe event bus. TANPA task.
+ * @brief Create event group and subscribe to event bus. NO task.
  *
- * Dipanggil raf_com_init() karena subscribe hanya boleh sebelum bus
- * berjalan. Bila WiFi dimatikan di config, fungsi ini no-op.
+ * Called by raf_com_init() because subscribing is only allowed before the
+ * bus starts. If WiFi is disabled in config, this is a no-op.
  */
 esp_err_t raf_com_netmgr_init(const raf_com_cfg_t *cfg);
 
-/** @brief Buat task state machine. Dipanggil raf_com_start(). */
+/** @brief Create state machine task. Called by raf_com_start(). */
 esp_err_t raf_com_netmgr_start(void);
 
-/** @brief Hentikan task (maks 1 detik). Aman dipanggil walau belum start. */
+/** @brief Stop task (max 1 second). Safe to call even if not started. */
 esp_err_t raf_com_netmgr_stop(void);
 
-/** @brief Hapus event group. Dipanggil setelah event bus berhenti. */
+/** @brief Delete event group. Called after event bus stops. */
 esp_err_t raf_com_netmgr_deinit(void);
 
-/** @brief True bila sudah dapat IP dan belum terputus. */
+/** @brief True when IP address is acquired and connection is active. */
 bool raf_com_netmgr_is_online(void);
 
-/** @brief Snapshot status (aman dari task mana pun). */
+/** @brief Status snapshot (safe from any task). */
 raf_com_netmgr_status_t raf_com_netmgr_get_status(void);
 
 #ifdef __cplusplus

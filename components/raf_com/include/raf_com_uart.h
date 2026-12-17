@@ -28,14 +28,14 @@ esp_err_t raf_com_uart_stop(void);
 esp_err_t raf_com_uart_deinit(void);
 
 /**
- * @brief Daftarkan callback untuk setiap baris RX (dibatasi CR/LF).
+ * @brief Register callback for each RX line (delimited by CR/LF).
  *
  * STABILITY: EXTENDED (v1.x).
  */
 esp_err_t raf_com_uart_set_rx_cb(raf_com_uart_rx_cb_t cb, void *ctx);
 
 /**
- * @brief Kirim string null-terminated ke UART secara thread-safe.
+ * @brief Send null-terminated string to UART in a thread-safe manner.
  *
  * STABILITY: EXTENDED (v1.x).
  */

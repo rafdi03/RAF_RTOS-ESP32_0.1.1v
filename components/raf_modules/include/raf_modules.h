@@ -5,8 +5,8 @@
  *  Created on: 15 Dec 2026
  *      Author: Rafdi
  *
- *  Setiap modul di-include secara kondisional via __has_include agar
- *  penghapusan modul tertentu tidak menimbulkan error kompilasi.
+ *  Each module is conditionally included via __has_include so that
+ *  removing a specific module does not cause compilation errors.
  */
 
 #ifndef RAF_MODULES_H_

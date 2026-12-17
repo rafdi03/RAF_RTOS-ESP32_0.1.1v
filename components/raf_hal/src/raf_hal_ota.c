@@ -29,10 +29,10 @@ esp_err_t raf_hal_ota_confirm_running_app(void)
         state == ESP_OTA_IMG_PENDING_VERIFY) {
         esp_err_t err = esp_ota_mark_app_valid_cancel_rollback();
         if (err == ESP_OK) {
-            ESP_LOGI(TAG, "OTA image di '%s' dikonfirmasi valid (rollback cancelled)",
+            ESP_LOGI(TAG, "OTA image on '%s' confirmed valid (rollback cancelled)",
                      running->label);
         } else {
-            ESP_LOGE(TAG, "konfirmasi OTA gagal: %s", esp_err_to_name(err));
+            ESP_LOGE(TAG, "OTA confirmation failed: %s", esp_err_to_name(err));
         }
         return err;
     }
@@ -60,12 +60,12 @@ esp_err_t raf_hal_ota_perform(const char *url,
         .http_config = &http_cfg,
     };
 
-    ESP_LOGI(TAG, "mulai download OTA dari: %s", url);
+    ESP_LOGI(TAG, "starting OTA download from: %s", url);
     esp_err_t err = esp_https_ota(&ota_cfg);
     if (err == ESP_OK) {
-        ESP_LOGI(TAG, "OTA selesai dan siap boot ke partisi baru");
+        ESP_LOGI(TAG, "OTA complete and ready to boot into new partition");
     } else {
-        ESP_LOGE(TAG, "OTA gagal: %s", esp_err_to_name(err));
+        ESP_LOGE(TAG, "OTA failed: %s", esp_err_to_name(err));
     }
     return err;
 }

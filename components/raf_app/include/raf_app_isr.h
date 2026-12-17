@@ -1,12 +1,12 @@
 /*
  * raf_app_isr.h
  *
- *  RAF App - GPIO Interrupt Helper (Aman RTOS)
+ *  RAF App - GPIO Interrupt Helper (RTOS-Safe)
  *  Created on: 15 Dec 2026
  *      Author: Rafdi
  *
- *  ISR mengirim event ke queue bounded (xQueueSendFromISR, Rule R9);
- *  task "raf_isr" mengeksekusi callback user di konteks task.
+ *  ISR sends events to a bounded queue (xQueueSendFromISR, Rule R9);
+ *  the "raf_isr" task executes the user callback in task context.
  */
 
 #ifndef RAF_APP_ISR_H_
@@ -33,7 +33,7 @@ typedef void (*raf_app_isr_cb_t)(int gpio_num, int level,
 esp_err_t raf_app_isr_init(void);
 
 /**
- * @brief Pasang GPIO interrupt dengan callback di konteks task (aman RTOS).
+ * @brief Attach a GPIO interrupt with callback executed in task context (RTOS-safe).
  *
  * STABILITY: EXTENDED (v1.x).
  */

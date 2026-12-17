@@ -59,7 +59,7 @@ static void ota_worker_task(void *arg)
     }
 
     if (err == ESP_OK && s_cfg.auto_reboot) {
-        ESP_LOGI(TAG, "reboot dalam 500 ms ke firmware baru...");
+        ESP_LOGI(TAG, "rebooting in 500 ms into new firmware...");
         raf_hal_delay_ms(500);
         raf_hal_reboot();
     }
@@ -124,7 +124,7 @@ esp_err_t raf_ota_start(const char *url_override)
     const char *url = (url_override != NULL && url_override[0] != '\0')
                           ? url_override : s_cfg.default_url;
     if (!is_valid_url(url)) {
-        ESP_LOGW(TAG, "URL OTA tidak valid (harus http:// atau https://)");
+        ESP_LOGW(TAG, "invalid OTA URL (must start with http:// or https://)");
         return ESP_ERR_INVALID_ARG;
     }
     if (strlen(url) >= sizeof(s_active_url)) {

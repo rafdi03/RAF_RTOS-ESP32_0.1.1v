@@ -1,12 +1,12 @@
 /*
  * test_skeleton.c
  *
- *  RAF Framework - Template Unit Test Modul User (Tanpa Hardware)
+ *  RAF Framework - User Module Unit Test Template (Hardware-Free)
  *
- *  Pola:
- *    - Pisahkan pembacaan hardware via injection callback (sensor_read_fn).
- *    - Saat RAF_TEST_ENV aktif, gunakan data array tiruan untuk menguji
- *      logika threshold, filtering, dan formatting tanpa sensor fisik.
+ *  Pattern:
+ *    - Decouple hardware reads via callback injection (sensor_read_fn).
+ *    - When RAF_TEST_ENV is defined, use a mock data array to test
+ *      threshold logic, filtering, and formatting without a physical sensor.
  */
 
 #include <stdbool.h>
@@ -65,14 +65,14 @@ void user_module_verify_self(void)
     const uint32_t heap_before = esp_get_free_heap_size();
     bool alert = false;
 
-    ESP_LOGI(TAG, "Mulai verifikasi modul (heap=%lu)", (unsigned long)heap_before);
+    ESP_LOGI(TAG, "Starting module verification (heap=%lu)", (unsigned long)heap_before);
     for (int i = 0; i < 4; i++) {
         (void)user_module_run_once(2.5f, &alert);
         ESP_LOGI(TAG, "sample %d -> alert=%d", i, alert ? 1 : 0);
     }
 
     const uint32_t heap_after = esp_get_free_heap_size();
-    ESP_LOGI(TAG, "Selesai (heap=%lu, delta=%ld)",
+    ESP_LOGI(TAG, "Done (heap=%lu, delta=%ld)",
              (unsigned long)heap_after,
              (long)((int32_t)heap_after - (int32_t)heap_before));
 }
