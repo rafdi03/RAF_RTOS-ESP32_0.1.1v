@@ -53,6 +53,7 @@
 #define APP_TOPIC_RELAY APP_TOPIC_PREFIX "/relay/state"   // [CONTOH]
 #define APP_TOPIC_HEALTH APP_TOPIC_PREFIX "/health"
 #define APP_TOPIC_CMD_RELAY APP_TOPIC_PREFIX "/relay/cmd" // [CONTOH]
+#define APP_TOPIC_CMD_OTA APP_TOPIC_PREFIX "/cmd/ota"
 #define APP_TOPIC_CMD_REBOOT APP_TOPIC_PREFIX "/cmd/reboot"
 
 // ============ PERIODA TASK (ms) ============
@@ -71,6 +72,23 @@
 // ============ WDT & STABILITY ============
 #define APP_WDT_TIMEOUT_MS      15000
 #define APP_HEAP_MIN_WARN_BYTES 30000
+
+// ============ DATA LOGGER (FLASH / MICROSD) ============
+// Pilihan backend: RAF_STORAGE_FLASH, RAF_STORAGE_SD_SPI, RAF_STORAGE_AUTO
+#define APP_LOGGER_BACKEND        RAF_STORAGE_AUTO
+#define APP_LOGGER_PART_LABEL     "storage"
+#define APP_LOGGER_FILENAME       "data.log"
+#define APP_LOGGER_RINGBUF_BYTES  4096
+#define APP_LOGGER_MAX_FILE_BYTES 131072
+
+// ============ BLUETOOTH BLE (NIMBLE) ============
+#define APP_BLE_DEVICE_NAME       "RAF-ESP32"
+#define APP_BLE_TX_RINGBUF_BYTES  2048
+
+// ============ OTA FIRMWARE UPDATE ============
+#define APP_OTA_DEFAULT_URL       "http://192.168.1.100:8080/raf-framework.bin"
+#define APP_OTA_TIMEOUT_MS        15000
+#define APP_OTA_AUTO_REBOOT       1
 
 // ============ SELF-TEST (compile-time) ============
 // Nyalakan sementara untuk verifikasi tanpa hardware, lalu balikkan ke 0

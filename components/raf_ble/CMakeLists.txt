@@ -1,0 +1,12 @@
+idf_component_register(
+    SRCS
+        "src/raf_ble.c"
+    INCLUDE_DIRS
+        "include"
+    REQUIRES
+        raf_hal
+        raf_utils
+    PRIV_REQUIRES
+        freertos
+        log
+)

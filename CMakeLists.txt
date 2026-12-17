@@ -15,6 +15,9 @@ set(COMPONENTS
     raf_app
     raf_utils
     raf_hal
+    raf_logger
+    raf_ble
+    raf_ota
     raf_com
     raf_modules
 )

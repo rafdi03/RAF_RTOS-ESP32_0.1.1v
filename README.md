@@ -62,22 +62,26 @@ raf_init()  ->  raf_app_register_modules()  ->  raf_start()
 
 ```
 .
-├── CMakeLists.txt              # whitelist component (main, raf_core, raf_app, raf_utils, raf_hal, raf_com, raf_modules)
-├── sdkconfig                   # konfigurasi ESP-IDF
+├── CMakeLists.txt              # whitelist component (main, raf_core, raf_app, raf_utils, raf_hal, raf_logger, raf_ble, raf_ota, raf_com, raf_modules)
+├── partitions.csv              # partisi 4MB: ota_0 (1.5MB), ota_1 (1.5MB), storage SPIFFS (896KB)
+├── sdkconfig                   # konfigurasi ESP-IDF (4MB, NimBLE BLE, HTTP OTA + rollback)
 ├── main/                       # === ZONA USER (cukup edit folder ini) ===
-│   ├── bsp_board.h             # pemetaan pinout & alamat board (WROOM / WROVER)
-│   ├── app_config.h            # ★ SATU-SATUNYA konfigurasi aplikasi (WiFi, MQTT, switch fitur)
+│   ├── bsp_board.h             # pemetaan pinout & alamat board (WROOM / WROVER + SD SPI)
+│   ├── app_config.h            # ★ SATU-SATUNYA konfigurasi aplikasi (WiFi, MQTT, BLE, OTA, Logger)
 │   ├── app_config.example.h    # template aman untuk GitHub (tanpa kredensial asli)
-│   ├── user_app.c / .h         # ★ LOGIKA USER & daftar task ([CONTOH] Relay, IMU, LCD siap hapus/ganti)
+│   ├── user_app.c / .h         # ★ LOGIKA USER, opt-in layanan (//), & [CONTOH] Relay, IMU, LCD
 │   ├── main.c                  # boot wrapper tipis -> panggil user_app_start()
 │   └── CMakeLists.txt
 ├── components/                 # === ZONA FRAMEWORK (tidak perlu diedit user) ===
-│   ├── raf_hal/                # Layer 1 HAL: GPIO + ISR, shared I2C, UART, CAN (TWAI), sys
+│   ├── raf_hal/                # Layer 1 HAL: GPIO+ISR, shared I2C, UART, CAN(TWAI), Storage, BLE, OTA, sys
 │   ├── raf_modules/            # Layer 2 Driver contoh handle-struct (relay, imu, lcd) - bebas hapus
 │   ├── raf_core/               # Layer 3 RTOS: scheduler + TWDT + statistik
 │   ├── raf_utils/              # Layer 3 Utils: multi-instance ring buffer (raf_rb_t), CRC, Kalman 1D
+│   ├── raf_logger/             # Layer 3 Data Logger: ringbuf non-blocking + rotasi + read/write Flash/SD
+│   ├── raf_ble/                # Layer 3 Bluetooth BLE (NimBLE NUS) + TX ringbuf
+│   ├── raf_ota/                # Layer 3 OTA Firmware Update + rollback confirmation
 │   ├── raf_com/                # Layer 3 Com: event bus, WiFi, netmgr, buffer, cmd, MQTT, health, link (UART/CAN)
-│   └── raf_app/                # Engine boot generik + state machine (tidak bergantung pada modul contoh)
+│   └── raf_app/                # Engine boot generik + opt-in facade (raf_services) + app state machine
 ├── legacy/
 │   └── raf_com_legacy/         # kode raf_com lama, TIDAK dibuild (referensi saja)
 ├── examples/

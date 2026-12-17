@@ -9,20 +9,23 @@ supaya anggota tim bisa langsung memakai tanpa membaca seluruh source.
 
 ```
 Layer 4 (Application / Domain Logic):
-  main/ (bsp_board.h + app_config.h + user_app.c [CONTOH Relay/IMU/LCD] + main.c)
-   └── raf_app (raf_app_runner.c: boot engine generik & app state machine, bebas modul contoh)
+  main/ (bsp_board.h + app_config.h + user_app.c [opt-in layanan + CONTOH Relay/IMU/LCD] + main.c)
+   └── raf_app (raf_app_runner.c + raf_services.c: boot engine generik, opt-in facade, app state machine)
 
 Layer 3 (Middleware / Service / RTOS):
   raf_core     -> scheduler, statistik jitter/deadline, TWDT
   raf_utils    -> multi-instance ring buffer (raf_rb_t), CRC, Kalman 1D
+  raf_logger   -> data logger non-blocking (raf_rb_t) + rotasi file + read/write Flash/SD
+  raf_ble      -> Bluetooth BLE (NimBLE NUS) + TX ring buffer non-blocking
+  raf_ota      -> OTA firmware update non-blocking + rollback protection
   raf_com      -> event bus, WiFi, netmgr, offline buffer, cmd, MQTT, health, link router (UART/CAN)
 
 Layer 2 (BSP & Device Drivers - Handle Struct):
-  main/bsp_board.h -> pemetaan pinout & alamat board (WROOM / WROVER)
+  main/bsp_board.h -> pemetaan pinout & alamat board (WROOM / WROVER + SD SPI)
   raf_modules      -> driver contoh independen (raf_relay_t, raf_imu_t, raf_lcd_t) siap hapus/ganti
 
 Layer 1 (Hardware / MCU & HAL):
-  raf_hal          -> abstraksi GPIO + ISR dispatcher, shared I2C bus/device pool, UART, CAN (TWAI), sys
+  raf_hal          -> abstraksi GPIO+ISR, shared I2C, UART, CAN(TWAI), Storage(SPIFFS/SD), BLE, OTA, sys
 ```
 
 - **`main/` (Zona User)** berisi `bsp_board.h` (pinout fisik board), `app_config.h` (konfigurasi aplikasi & switch fitur, tersedia template `app_config.example.h`), `user_app.c` (logika proyek & `[CONTOH]` Relay/IMU/LCD yang bebas dihapus/diganti), serta `main.c` (`user_app_start()`).

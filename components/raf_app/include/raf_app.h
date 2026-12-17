@@ -87,6 +87,7 @@ esp_err_t raf_app_register_modules_ex(const raf_module_t *modules, size_t count,
 
 #include "raf_app_isr.h"
 #include "raf_app_runner.h"
+#include "raf_services.h"
 
 #ifdef __cplusplus
 }

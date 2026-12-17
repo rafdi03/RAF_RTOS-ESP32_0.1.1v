@@ -14,5 +14,8 @@
 #include "raf_hal_uart.h"
 #include "raf_hal_can.h"
 #include "raf_hal_sys.h"
+#include "raf_hal_storage.h"
+#include "raf_hal_ble.h"
+#include "raf_hal_ota.h"
 
 #endif /* RAF_HAL_H_ */

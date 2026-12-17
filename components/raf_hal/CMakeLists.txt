@@ -5,6 +5,9 @@ idf_component_register(
         "src/raf_hal_uart.c"
         "src/raf_hal_can.c"
         "src/raf_hal_sys.c"
+        "src/raf_hal_storage.c"
+        "src/raf_hal_ble.c"
+        "src/raf_hal_ota.c"
     INCLUDE_DIRS
         "include"
     REQUIRES
@@ -14,9 +17,19 @@ idf_component_register(
         esp_driver_i2c
         esp_driver_uart
         esp_driver_twai
+        esp_driver_sdspi
+        esp_driver_spi
         esp_timer
         esp_system
         esp_rom
+        spiffs
+        fatfs
+        sdmmc
+        bt
+        nvs_flash
+        esp_https_ota
+        esp_http_client
+        app_update
         freertos
         log
 )

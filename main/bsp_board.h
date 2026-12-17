@@ -58,6 +58,14 @@
 #define PIN_RELAY           4
 #define RELAY_ACTIVE_LEVEL  1   // 1=active-high, 0=active-low (pull-down 10k)
 
+// ============ MICROSD SPI (DATA LOGGER OPSIONAL) ============
+// Dipakai saat APP_LOGGER_BACKEND = RAF_STORAGE_SD_SPI atau RAF_STORAGE_AUTO
+#define PIN_SD_MOSI         23
+#define PIN_SD_MISO         19
+#define PIN_SD_SCLK         32
+#define PIN_SD_CS           33
+#define SD_MAX_FREQ_KHZ     10000
+
 // ============ GUARDRAIL BENTROK PIN (COMPILE-TIME) ============
 #if (PIN_UART_TX == PIN_UART_RX) || (PIN_CAN_TX == PIN_CAN_RX)
 #error "Pin TX dan RX pada UART atau CAN tidak boleh sama"
@@ -65,4 +73,14 @@
 #if (PIN_UART_TX == PIN_CAN_TX) || (PIN_UART_TX == PIN_CAN_RX) || \
     (PIN_UART_RX == PIN_CAN_TX) || (PIN_UART_RX == PIN_CAN_RX)
 #error "Pin UART bentrok dengan pin CAN Bus di bsp_board.h"
+#endif
+#if (PIN_SD_MOSI == PIN_UART_TX) || (PIN_SD_MOSI == PIN_UART_RX) || \
+    (PIN_SD_MISO == PIN_UART_TX) || (PIN_SD_MISO == PIN_UART_RX) || \
+    (PIN_SD_SCLK == PIN_UART_TX) || (PIN_SD_SCLK == PIN_UART_RX) || \
+    (PIN_SD_CS   == PIN_UART_TX) || (PIN_SD_CS   == PIN_UART_RX) || \
+    (PIN_SD_MOSI == PIN_CAN_TX)  || (PIN_SD_MOSI == PIN_CAN_RX)  || \
+    (PIN_SD_MISO == PIN_CAN_TX)  || (PIN_SD_MISO == PIN_CAN_RX)  || \
+    (PIN_SD_SCLK == PIN_CAN_TX)  || (PIN_SD_SCLK == PIN_CAN_RX)  || \
+    (PIN_SD_CS   == PIN_CAN_TX)  || (PIN_SD_CS   == PIN_CAN_RX)
+#error "Pin MicroSD SPI bentrok dengan pin UART atau CAN Bus di bsp_board.h"
 #endif

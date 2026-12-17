@@ -1,0 +1,11 @@
+idf_component_register(
+    SRCS
+        "src/raf_ota.c"
+    INCLUDE_DIRS
+        "include"
+    REQUIRES
+        raf_hal
+    PRIV_REQUIRES
+        freertos
+        log
+)
