@@ -17,6 +17,7 @@
 #include "raf_app.h"
 #include "raf_app_isr.h"
 #include "raf_core.h"
+#include "raf_hal_sys.h"
 
 static const char *TAG = "RAF_APP_RUN";
 
@@ -42,6 +43,31 @@ const char *raf_app_state_name(raf_app_state_t st)
     case RAF_APP_STATE_DEGRADED: return "DEGRADED";
     default:                     return "UNKNOWN";
     }
+}
+
+const raf_app_cfg_t *raf_app_get_config(void)
+{
+    return &s_cfg;
+}
+
+void raf_app_print_config(void)
+{
+    ESP_LOGI(TAG,
+             "APP CFG: com=%d wifi=%d(ssid=%s) mqtt=%d(uri=%s) "
+             "health=%d uart=%d(port=%d,baud=%d) can=%d(tx=%d,rx=%d,kbps=%lu)",
+             s_cfg.com.enabled ? 1 : 0,
+             s_cfg.com.wifi.enabled ? 1 : 0,
+             (s_cfg.com.wifi.ssid != NULL) ? s_cfg.com.wifi.ssid : "-",
+             s_cfg.com.mqtt.enabled ? 1 : 0,
+             (s_cfg.com.mqtt.uri != NULL) ? s_cfg.com.mqtt.uri : "-",
+             s_cfg.com.health.enabled ? 1 : 0,
+             s_cfg.com.uart.enabled ? 1 : 0,
+             s_cfg.com.uart.port_num,
+             s_cfg.com.uart.baud,
+             s_cfg.com.can.enabled ? 1 : 0,
+             s_cfg.com.can.tx_pin,
+             s_cfg.com.can.rx_pin,
+             (unsigned long)s_cfg.com.can.bitrate_kbps);
 }
 
 const raf_app_cfg_t *raf_app_get_config(void)
