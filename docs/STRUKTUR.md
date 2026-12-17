@@ -269,7 +269,10 @@ components/raf_com/
 │   ├── raf_com_buffer.h         # offline buffer + sink transport
 │   ├── raf_com_cmd.h            # command dispatcher + subscribe fn
 │   ├── raf_com_mqtt.h           # MQTT transport (sink buffer, subscribe cmd)
-│   └── raf_com_health.h        # health beacon (snapshot JSON tiap N ms)
+│   ├── raf_com_health.h         # health beacon (snapshot JSON tiap N ms)
+│   ├── raf_com_uart.h           # non-blocking UART via raf_hal_uart
+│   ├── raf_com_can.h            # non-blocking CAN (TWAI) via raf_hal_can
+│   └── raf_com_link.h           # router link UART <-> CAN (C01/C02 + TX ringbuf)
 └── src/
     ├── raf_com.c                # lifecycle + validasi + status + raf_com_publish
     ├── raf_com_event.c          # queue 64, task dispatcher, recent 256
@@ -278,19 +281,21 @@ components/raf_com/
     ├── raf_com_buffer.c         # queue entri tetap + task flush
     ├── raf_com_cmd.c            # queue perintah + task dispatcher
     ├── raf_com_mqtt.c           # esp_mqtt client, LWT, event -> buffer/cmd
-    └── raf_com_health.c        # task snapshot JSON (Fase 3d)
+    ├── raf_com_health.c         # task snapshot JSON
+    ├── raf_com_uart.c           # task RX UART
+    ├── raf_com_can.c            # task RX CAN (segmentasi TX 8 byte)
+    └── raf_com_link.c           # TX ringbuf raf_rb_t + auto-fallback UART/CAN
 ```
 
 Yang sudah berfungsi:
 
-- `raf_com_init(&cfg)` — validasi, simpan config, event bus, driver WiFi
-  (belum connect), subscriber netmgr, queue buffer, dan tabel command.
-  Config invalid → `INVALID_ARG`, state tetap `UNINITIALIZED`.
-- `raf_com_start()` — event bus → buffer → cmd → WiFi `esp_wifi_start()` →
-  netmgr → MQTT client (hanya bila WiFi aktif). Kegagalan driver tidak mengubah state (tetap
-  `INITIALIZED`, boleh retry).
-- `raf_com_stop()` - netmgr -> WiFi -> MQTT -> cmd -> buffer -> health -> event bus -> lepas resource; `STOPPED` (terminal), independen dari `raf_stop()`.
-  resource; `STOPPED` (terminal), independen dari `raf_stop()`.
+- `raf_com_init(&cfg)` - validasi, simpan config, event bus, driver WiFi
+  (belum connect), subscriber netmgr, queue buffer, tabel command, UART, CAN, dan link router.
+  Config invalid -> `INVALID_ARG`, state tetap `UNINITIALIZED`.
+- `raf_com_start()` - event bus -> buffer -> cmd -> WiFi `esp_wifi_start()` ->
+  netmgr -> MQTT client -> health -> UART -> CAN -> link router.
+- `raf_com_stop()` - link -> CAN -> UART -> netmgr -> WiFi -> MQTT -> cmd -> buffer -> health -> event bus -> lepas resource; `STOPPED` (terminal), independen dari `raf_stop()`.
+- `raf_com_link_send()` / `raf_com_link_select()` - kirim non-blocking via `raf_rb_t`, perintah `C01` (UART) / `C02` (CAN Bus), serta auto-fallback ke UART jika CAN tidak terdeteksi / `BUS_OFF`.
 - `raf_com_get_state()` / `raf_com_get_status()` — snapshot aman;
   `wifi_connected` dari status driver, `buffer_count` dari isi queue.
 - `raf_com_get_config()` — `const` pointer; `raf_com_get_config_copy()`.
@@ -330,15 +335,9 @@ Kontrak penting: **semua publish/subscribe gagal dengan
 `ESP_ERR_INVALID_STATE` bila state bukan `RUNNING`.** Aturan subscriber
 (non-blocking, < 100 µs) ada di `raf_com_event.h` dan `docs/RTOS_RULES.md` (E1-E7).
 
-Yang belum (sesuai fase):
+Semua fitur komunikasi inti (Fase 1-3d + UART/CAN link router) sudah aktif. HTTP diagnostic disiapkan untuk pengembangan lanjutan.
 
-| Fase | Isi |
-|---|---|
-| 3d | health beacon |
-| 6 | HTTP diagnostic |
-
-Catatan QEMU: emulator tidak punya PHY WiFi, jadi set `APP_ENABLE_WIFI 0`
-saat `idf.py qemu`. Flash ke board: kembalikan ke `1`.
+Catatan QEMU: emulator tidak punya PHY WiFi/BT, jadi set `APP_ENABLE_WIFI 0` dan nonaktifkan BLE saat `idf.py qemu`. Flash ke board: kembalikan ke `1`.
 
 Rencana lengkap: `docs/RENCANA_RAF_COM.md`.
 Aturan RTOS yang mengikat: `docs/RTOS_RULES.md`.
@@ -346,20 +345,66 @@ Yang belum diuji di hardware: `docs/FASE1_KENDALA.md`.
 
 ---
 
-## 6. Alur Boot Contoh (`main/main.c`)
+## 6. `raf_hal` (Layer 1 — Hardware Abstraction Layer)
+
+Mengisolasi seluruh API hardware ESP-IDF di `components/raf_hal/`. Header di `components/raf_hal/include/` tidak pernah meng-include `driver/*`, `freertos/*`, `nimble/*`, `esp_https_ota.h`, atau `esp_vfs_fat.h`.
+
+| Header | Fungsi Utama |
+|---|---|
+| `raf_hal_gpio.h` | `raf_hal_gpio_config/write/read` + ISR dispatcher (`raf_hal_gpio_isr_init/attach/detach`) |
+| `raf_hal_i2c.h` | Shared I2C master bus pool (`RAF_HAL_I2C_PORT_0/1` ber-refcount) + `raf_hal_i2c_dev_init/deinit/write/write_read` |
+| `raf_hal_uart.h` | `raf_hal_uart_init/deinit/read/write/available` |
+| `raf_hal_can.h` | ESP-IDF 6.0 TWAI (`esp_twai.h`), ISR RX queue (`raf_hal_can_init/deinit/receive/transmit/is_bus_ok`) |
+| `raf_hal_storage.h` | Storage modular: `RAF_STORAGE_FLASH` (SPIFFS `/storage`), `RAF_STORAGE_SD_SPI` (FATFS `/sdcard`), `RAF_STORAGE_AUTO` |
+| `raf_hal_ble.h` | NimBLE GATT Nordic UART Service (`raf_hal_ble_init/deinit/notify/is_connected/is_notify_enabled`) |
+| `raf_hal_ota.h` | `raf_hal_ota_confirm_running_app`, `raf_hal_ota_perform`, `raf_hal_ota_get_running_partition` |
+| `raf_hal_sys.h` | `raf_hal_time_us`, `raf_hal_delay_us/ms`, `raf_hal_free_heap_bytes`, `raf_hal_reboot` |
+
+Catatan BLE Flash: jika `CONFIG_BT_ENABLED` dimatikan di `sdkconfig`, `raf_hal_ble.c` mengompilasi stub ringan yang mengembalikan `ESP_ERR_NOT_SUPPORTED`.
+
+---
+
+## 7. `raf_modules` (Layer 2 — Handle-Struct Device Drivers)
+
+Seluruh driver di `components/raf_modules/` memakai pola **handle struct** dan **tidak boleh** meng-include `driver/*` maupun `raf_com.h`:
+
+* `raf_mod_relay.h` (`raf_relay_t`): `raf_relay_configure/init/deinit/set/toggle/read/get_status/is_healthy`
+* `raf_mod_imu.h` (`raf_imu_t`): `raf_imu_configure/init/deinit/read/get_last/is_healthy` (MPU6050 + Kalman 1D)
+* `raf_mod_lcd.h` (`raf_lcd_t`): `raf_lcd_configure/init/deinit/load_custom_char/write_line/clear/is_healthy` (HD44780/PCF8574)
+
+`raf_modules.h` memakai `#if __has_include(...)` dan mendefinisikan `RAF_HAS_MOD_RELAY`, `RAF_HAS_MOD_IMU`, `RAF_HAS_MOD_LCD`, sehingga menghapus modul tertentu tidak menimbulkan error kompilasi.
+
+---
+
+## 8. `raf_logger`, `raf_ble`, `raf_ota` (Layer 3 — Layanan Modular)
+
+* **`raf_logger`** (`components/raf_logger/include/raf_logger.h`):
+  * `raf_logger_init/start/stop/deinit`, `raf_logger_write(tag, line)` (non-blocking via `raf_rb_t`), `raf_logger_read_lines(max_lines, cb, ctx, &count)` (mutex-protected), `raf_logger_clear()`, `raf_logger_get_stats()`, `raf_logger_is_healthy()`.
+  * Rotasi otomatis `<filename>` -> `<filename>.bak` saat mencapai `max_file_bytes`.
+* **`raf_ble`** (`components/raf_ble/include/raf_ble.h`):
+  * `raf_ble_init/start/stop/deinit`, `raf_ble_set_rx_cb()`, `raf_ble_send(str)` (non-blocking via `raf_rb_t`), `raf_ble_is_connected()`, `raf_ble_is_healthy()`, `raf_ble_get_stats()`.
+* **`raf_ota`** (`components/raf_ota/include/raf_ota.h`):
+  * `raf_ota_init/deinit`, `raf_ota_start(url_override)` (non-blocking background task), `raf_ota_get_status()`, `raf_ota_state_name()`, `raf_ota_is_busy()`.
+  * Konfirmasi rollback otomatis pada `raf_ota_init()` ketika `auto_confirm_on_boot = true`.
+
+---
+
+## 9. `raf_services` & Alur Boot Modern (`main/main.c` -> `main/user_app.c`)
+
+`main/main.c` mengisi `raf_com_cfg_t` dari `main/app_config.h` (yang meng-include `main/bsp_board.h`) lalu memanggil `user_app_start(&s_com_cfg)` di `main/user_app.c`:
 
 ```c
-ESP_ERROR_CHECK(raf_com_init(&s_com_cfg));         // config + event bus + driver WiFi
-ESP_ERROR_CHECK(raf_init());                       // mutex + WDT
-ESP_ERROR_CHECK(raf_app_register_modules(...));    // init modul + daftar task
-ESP_ERROR_CHECK(raf_start());                      // buat task FreeRTOS
-ESP_ERROR_CHECK(raf_com_start());                  // event bus + buffer + cmd + WiFi + netmgr + mqtt
+raf_services_reset();
+
+/* Uncomment (atau comment //) layanan yang diinginkan di main/user_app.c */
+(void)raf_service_wired_enable(&com_cfg, on_link_rx_line, NULL);
+(void)raf_service_wifi_mqtt_enable(&com_cfg);
+(void)raf_service_logger_enable(&logger_cfg);
+(void)raf_service_ble_enable(&ble_cfg, on_ble_rx_line, NULL);
+(void)raf_service_ota_enable(&ota_cfg);
+
+return raf_services_boot(s_user_modules,
+                         sizeof(s_user_modules) / sizeof(s_user_modules[0]));
 ```
 
-Demo di `main.c` memakai tiga modul:
-- `demo` — init ring buffer
-- `producer` — kirim `{seq, timestamp}` tiap 100 ms ke ring buffer
-- `consumer` — ambil dari ring buffer tiap 50 ms
-- `monitor` — `raf_print_stats()` tiap 10 s
-
-Ini contoh minimal pemakaian `raf_core` + `raf_app` + `raf_utils` secara bersama.
+`raf_services_boot()` menyalakan layanan opt-in yang dipilih lalu memanggil `raf_app_boot(&app_cfg)` (menyalakan `raf_com`, `raf_app_isr_init()`, `raf_init()`, mendaftarkan `s_user_modules[]`, `raf_start()`, dan `raf_com_start()`). State mesin aplikasi dapat dipantau/diubah lewat `raf_app_set_state()` dan `raf_app_get_state()` (`BOOT`, `NORMAL`, `ALARM`, `DEGRADED`).
